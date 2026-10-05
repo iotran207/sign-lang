@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node web/tests/parity.test.mjs"
+    "test": "node web/tests/parity.test.mjs && node web/tests/translate.test.mjs && node web/tests/i18n.test.mjs"
   }
 }

@@ -5,6 +5,8 @@ import {
 } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/vision_bundle.mjs";
 import { normalizeLandmarks } from "./features.js";
 import { SignClassifier } from "./classifier.js";
+import { STRINGS, UI_LANGUAGES, applyTranslations, pickLanguage, setLanguage, t } from "./i18n.js";
+import { SOURCE_LANGUAGES, TARGET_LANGUAGES, Translator, findLanguage } from "./translate.js";
 
 const WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/wasm";
 const HAND_MODEL_URL =
@@ -13,32 +15,165 @@ const SIGN_MODEL_URL = "model/model.json";
 
 const MIN_CONFIDENCE = 0.8; // dưới ngưỡng này không chốt chữ
 const HOLD_MS = 600; // giữ cùng một chữ bao lâu thì chốt
+const TRANSLATE_DELAY_MS = 500; // chờ người dùng ngừng thêm chữ rồi mới dịch
+const RING_LENGTH = 182.2; // chu vi vòng tiến độ (2πr, r = 29)
 
 const $ = (id) => document.getElementById(id);
+const stage = $("stage");
 const video = $("video");
 const uploaded = $("uploaded");
 const canvas = $("overlay");
 const ctx = canvas.getContext("2d");
 const drawing = new DrawingUtils(ctx);
+const translator = new Translator();
 
 let landmarker;
 let classifier;
 let stream = null;
+let facingMode = "user";
 let lastVideoTime = -1;
 let text = "";
+let translated = "";
+let translateState = "ok"; // ok | pending | error
+let translateTimer = 0;
+let translateSeq = 0;
+let statusKey = "loading";
+let statusIsError = false;
 const hold = { label: null, since: 0, committed: false };
 
-function setStatus(message, isError = false) {
-  $("status").textContent = message;
-  $("status").classList.toggle("error", isError);
+// ---------- Lưu lựa chọn (localStorage có thể bị chặn nên luôn bọc try/catch) ----------
+const prefs = {
+  get(key) {
+    try { return localStorage.getItem(`signa.${key}`); } catch { return null; }
+  },
+  set(key, value) {
+    try { localStorage.setItem(`signa.${key}`, value); } catch { /* bỏ qua */ }
+  },
+};
+
+let srcLang = SOURCE_LANGUAGES.includes(prefs.get("src")) ? prefs.get("src") : "en";
+let uiLang = setLanguage(pickLanguage(prefs.get("ui"), navigator.languages || [navigator.language]));
+let dstLang = prefs.get("dst") || (uiLang !== srcLang ? uiLang : "vi");
+if (!TARGET_LANGUAGES.some((l) => l.code === dstLang)) dstLang = "vi";
+
+// ---------- Hiển thị ----------
+function setStatus(key, isError = false) {
+  statusKey = key;
+  statusIsError = isError;
+  renderStatus();
 }
 
+function renderStatus() {
+  $("status").hidden = !statusKey;
+  $("status").textContent = statusKey ? t(statusKey) : "";
+  $("status").classList.toggle("error", statusIsError);
+}
+
+function renderLanguage() {
+  applyTranslations();
+  renderStatus();
+  $("spelled").dataset.placeholder = t("empty");
+  $("cameraBtn").title = t(stream ? "stop" : "start");
+  $("cameraBtn").setAttribute("aria-label", $("cameraBtn").title);
+  $("srcLang").textContent = srcLang.toUpperCase();
+  renderTranslation();
+}
+
+function fillSelects() {
+  $("uiLang").innerHTML = UI_LANGUAGES.map((code) => `<option value="${code}">${STRINGS[code].name}</option>`).join("");
+  $("uiLang").value = uiLang;
+  $("dstLang").innerHTML = TARGET_LANGUAGES.map((l) => `<option value="${l.code}">${l.name}</option>`).join("");
+  $("dstLang").value = dstLang;
+}
+
+function showPrediction(pred) {
+  $("letter").textContent = pred ? pred.label : "–";
+  $("conf").textContent = pred ? `${Math.round(pred.confidence * 100)}%` : "";
+}
+
+function setRing(progress) {
+  $("ring").style.strokeDashoffset = String(RING_LENGTH * (1 - progress));
+}
+
+function drawHand(result, width, height) {
+  canvas.width = width;
+  canvas.height = height;
+  ctx.clearRect(0, 0, width, height);
+  const scale = Math.max(width, height) / 640;
+  for (const lms of result.landmarks) {
+    drawing.drawConnectors(lms, HandLandmarker.HAND_CONNECTIONS, { color: "rgba(255,255,255,0.85)", lineWidth: 2.5 * scale });
+    drawing.drawLandmarks(lms, { color: "#ffd60a", fillColor: "#ffd60a", lineWidth: 0, radius: 3.5 * scale });
+  }
+}
+
+// ---------- Văn bản & dịch ----------
 function setText(value) {
   text = value;
-  $("text").textContent = text;
+  $("spelled").textContent = text;
+  scheduleTranslation();
 }
 
-// Nhận diện chữ từ kết quả MediaPipe; trả về null nếu không thấy tay.
+function renderTranslation(state = translateState) {
+  translateState = state;
+  const el = $("translation");
+  el.classList.toggle("pending", state === "pending");
+  el.classList.toggle("error", state === "error");
+  el.lang = findLanguage(dstLang).speech;
+  el.textContent = state === "error" ? t("translateError") : translated;
+}
+
+function scheduleTranslation() {
+  clearTimeout(translateTimer);
+  if (!text.trim()) {
+    translated = "";
+    renderTranslation("ok");
+    return;
+  }
+  renderTranslation("pending");
+  translateTimer = setTimeout(runTranslation, TRANSLATE_DELAY_MS);
+}
+
+async function runTranslation() {
+  const seq = ++translateSeq;
+  try {
+    const result = await translator.translate(text, srcLang, dstLang);
+    if (seq !== translateSeq) return;
+    translated = result;
+    renderTranslation("ok");
+  } catch (err) {
+    if (seq !== translateSeq || err.name === "AbortError") return;
+    console.warn("Lỗi dịch:", err);
+    renderTranslation("error");
+  }
+}
+
+function speak() {
+  const content = translated || text;
+  if (!content.trim() || !("speechSynthesis" in window)) return;
+  const utter = new SpeechSynthesisUtterance(content);
+  utter.lang = translated ? findLanguage(dstLang).speech : findLanguage(srcLang).speech;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utter);
+}
+
+async function copy() {
+  const content = translated || text;
+  if (!content.trim()) return;
+  try {
+    await navigator.clipboard.writeText(content);
+  } catch {
+    return;
+  }
+  $("copyIcon").setAttribute("href", "#i-check");
+  $("copyBtn").classList.add("done");
+  setTimeout(() => {
+    $("copyIcon").setAttribute("href", "#i-copy");
+    $("copyBtn").classList.remove("done");
+  }, 1200);
+}
+
+// ---------- Nhận diện ----------
+// Trả về dự đoán từ kết quả MediaPipe, hoặc null nếu không thấy tay.
 function classify(result, aspectRatio) {
   if (!result.landmarks.length) return null;
   const isLeft = result.handedness[0][0].categoryName === "Left";
@@ -47,33 +182,6 @@ function classify(result, aspectRatio) {
   } catch {
     return null;
   }
-}
-
-function drawHand(result, width, height) {
-  canvas.width = width;
-  canvas.height = height;
-  ctx.clearRect(0, 0, width, height);
-  for (const lms of result.landmarks) {
-    drawing.drawConnectors(lms, HandLandmarker.HAND_CONNECTIONS, { color: "#4f8cff", lineWidth: 4 });
-    drawing.drawLandmarks(lms, { color: "#ffffff", fillColor: "#16a34a", lineWidth: 1, radius: 4 });
-  }
-}
-
-function showPrediction(pred) {
-  $("letter").textContent = pred ? pred.label : "–";
-  $("confText").textContent = pred ? `${Math.round(pred.confidence * 100)}%` : "–";
-  $("confBar").style.width = pred ? `${pred.confidence * 100}%` : "0";
-  $("top3").innerHTML = "";
-  if (!pred) return;
-  pred.probs
-    .map((p, i) => [classifier.labels[i], p])
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 3)
-    .forEach(([label, p]) => {
-      const li = document.createElement("li");
-      li.textContent = `${label} — ${(p * 100).toFixed(1)}%`;
-      $("top3").append(li);
-    });
 }
 
 // Chỉ chốt chữ khi nó được giữ ổn định đủ lâu với độ tin cậy cao.
@@ -89,10 +197,10 @@ function updateHold(pred, now) {
   if (progress >= 1 && !hold.committed) {
     setText(text + label);
     hold.committed = true;
-    $("letter").classList.add("committed");
-    setTimeout(() => $("letter").classList.remove("committed"), 300);
+    $("chip").classList.add("pop");
+    setTimeout(() => $("chip").classList.remove("pop"), 250);
   }
-  $("holdBar").style.width = `${progress * 100}%`;
+  setRing(progress);
 }
 
 function loop() {
@@ -110,64 +218,78 @@ function loop() {
 }
 
 async function startCamera() {
+  let newStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: 640, height: 480, facingMode: "user" },
+    newStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode },
       audio: false,
     });
   } catch (err) {
-    stream = null;
-    setStatus(`Không mở được camera: ${err.message}`, true);
+    console.warn(err);
+    setStatus("cameraError", true);
     return;
   }
+  stopStream();
+  stream = newStream;
   await landmarker.setOptions({ runningMode: "VIDEO" });
   uploaded.hidden = true;
   video.hidden = false;
   video.srcObject = stream;
   await video.play();
-  $("videoWrap").classList.add("mirror");
-  $("placeholder").hidden = true;
-  $("cameraBtn").textContent = "Tắt camera";
-  setStatus("Đang nhận diện…");
+  stage.classList.remove("contain");
+  stage.classList.toggle("mirror", facingMode === "user");
+  $("empty").hidden = true;
+  $("chip").hidden = false;
+  $("cameraBtn").classList.add("on");
+  $("flipBtn").disabled = false;
+  setStatus(null);
+  renderLanguage();
   lastVideoTime = -1;
   requestAnimationFrame(loop);
 }
 
-function stopCamera() {
-  if (stream) stream.getTracks().forEach((t) => t.stop());
+function stopStream() {
+  if (stream) stream.getTracks().forEach((track) => track.stop());
   stream = null;
+}
+
+function stopCamera() {
+  stopStream();
   video.srcObject = null;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   showPrediction(null);
   updateHold(null, performance.now());
-  $("placeholder").hidden = false;
-  $("cameraBtn").textContent = "Bật camera";
-  setStatus("Đã tắt camera");
+  $("empty").hidden = false;
+  $("chip").hidden = true;
+  $("cameraBtn").classList.remove("on");
+  $("flipBtn").disabled = true;
+  renderLanguage();
 }
 
 async function detectImage(file) {
   stopCamera();
+  if (uploaded.src) URL.revokeObjectURL(uploaded.src);
   uploaded.src = URL.createObjectURL(file);
   await uploaded.decode();
   uploaded.hidden = false;
   video.hidden = true;
-  $("placeholder").hidden = true;
-  $("videoWrap").classList.remove("mirror");
+  $("empty").hidden = true;
+  $("chip").hidden = false;
+  stage.classList.remove("mirror");
+  stage.classList.add("contain");
   await landmarker.setOptions({ runningMode: "IMAGE" });
   const result = landmarker.detect(uploaded);
   drawHand(result, uploaded.naturalWidth, uploaded.naturalHeight);
   const pred = classify(result, uploaded.naturalWidth / uploaded.naturalHeight);
   showPrediction(pred);
-  setStatus(pred ? `Ảnh: ${pred.label}` : "Không thấy bàn tay trong ảnh");
-}
-
-function speak() {
-  if (!text.trim() || !("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
-  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  setRing(0);
+  setStatus(pred ? null : "noHand", !pred);
+  if (pred) setText(text + pred.label);
 }
 
 async function init() {
+  fillSelects();
+  renderLanguage();
   try {
     const [fileset, clf] = await Promise.all([
       FilesetResolver.forVisionTasks(WASM_URL),
@@ -180,15 +302,20 @@ async function init() {
       numHands: 1,
     });
   } catch (err) {
-    setStatus(`Lỗi tải model: ${err.message}`, true);
     console.error(err);
+    setStatus("modelError", true);
     return;
   }
   $("cameraBtn").disabled = false;
-  setStatus(`Sẵn sàng — ${classifier.labels.length} ký hiệu`);
+  setStatus(null);
 }
 
+// ---------- Sự kiện ----------
 $("cameraBtn").addEventListener("click", () => (stream ? stopCamera() : startCamera()));
+$("flipBtn").addEventListener("click", () => {
+  facingMode = facingMode === "user" ? "environment" : "user";
+  startCamera();
+});
 $("fileInput").addEventListener("change", (e) => {
   const file = e.target.files[0];
   if (file && landmarker) detectImage(file);
@@ -198,8 +325,25 @@ $("spaceBtn").addEventListener("click", () => setText(text + " "));
 $("backBtn").addEventListener("click", () => setText(text.slice(0, -1)));
 $("clearBtn").addEventListener("click", () => setText(""));
 $("speakBtn").addEventListener("click", speak);
+$("copyBtn").addEventListener("click", copy);
+$("srcLang").addEventListener("click", () => {
+  srcLang = SOURCE_LANGUAGES[(SOURCE_LANGUAGES.indexOf(srcLang) + 1) % SOURCE_LANGUAGES.length];
+  prefs.set("src", srcLang);
+  $("srcLang").textContent = srcLang.toUpperCase();
+  scheduleTranslation();
+});
+$("dstLang").addEventListener("change", (e) => {
+  dstLang = e.target.value;
+  prefs.set("dst", dstLang);
+  scheduleTranslation();
+});
+$("uiLang").addEventListener("change", (e) => {
+  uiLang = setLanguage(e.target.value);
+  prefs.set("ui", uiLang);
+  renderLanguage();
+});
 document.addEventListener("keydown", (e) => {
-  if (e.target.closest("input, textarea") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest("input, select, textarea") || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === " ") setText(text + " ");
   else if (e.key === "Backspace") setText(text.slice(0, -1));
   else return;

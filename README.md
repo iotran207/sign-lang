@@ -1,13 +1,13 @@
-# ✋ Ký Hiệu Tay — nhận diện bảng chữ cái ngôn ngữ ký hiệu
+# ✋ Signa — dịch ngôn ngữ ký hiệu tay bằng camera
 
-Web app nhận diện 26 chữ cái ngôn ngữ ký hiệu Mỹ (ASL, A–Z) bằng webcam, chạy **hoàn toàn trong trình duyệt**: không cần server, hình ảnh không rời khỏi máy người dùng. Đây là phiên bản viết lại của dự án [Atlantis](https://github.com/iotran207/Atlantis) bằng công nghệ hiện tại.
+Web app nhận diện 26 chữ cái ngôn ngữ ký hiệu Mỹ (ASL, A–Z) bằng camera rồi **dịch sang 11 ngôn ngữ**. Phần nhận diện chạy **hoàn toàn trong trình duyệt**: không cần server, hình ảnh không rời khỏi máy người dùng. Đây là phiên bản viết lại của dự án [Atlantis](https://github.com/iotran207/Atlantis) bằng công nghệ hiện tại.
 
 ## Cách hoạt động
 
 ```
 Webcam → MediaPipe Hand Landmarker → 21 điểm (x, y, z) của bàn tay
        → chuẩn hoá (63 số) → mạng nơ-ron MLP nhỏ → chữ cái + độ tin cậy
-       → giữ yên 0,6 giây → chữ được thêm vào văn bản
+       → giữ yên 0,6 giây → chữ được thêm vào văn bản → dịch sang ngôn ngữ đã chọn
 ```
 
 - **MediaPipe Tasks Hand Landmarker** tìm 21 điểm khớp của bàn tay. Cùng một file model được dùng khi train (Python) và khi chạy (JavaScript).
@@ -24,7 +24,16 @@ python -m http.server 8000
 # mở http://localhost:8000
 ```
 
-Tính năng: nhận diện realtime và vẽ khung xương bàn tay, top 3 dự đoán, ghép chữ thành văn bản (nút Cách / Xoá / Xoá hết, phím Space / Backspace), đọc to văn bản, thử bằng ảnh tải lên.
+Giao diện kiểu ứng dụng camera:
+- Camera toàn màn hình, khung xương bàn tay, vòng tròn "giữ yên để chốt chữ".
+- Văn bản đánh vần + bản dịch, nút đọc to (đúng giọng ngôn ngữ đích) và sao chép.
+- Nút tròn giữa bật/tắt camera, nút chọn ảnh, nút đổi camera trước/sau trên điện thoại.
+- Phím tắt: Space = dấu cách, Backspace = xoá.
+
+### Đa ngôn ngữ
+- **Giao diện**: Tiếng Việt, English, 中文, 日本語, 한국어, Français, Español — tự chọn theo ngôn ngữ trình duyệt, đổi bằng nút 🌐. Chuỗi nằm trong `web/js/i18n.js`, thêm ngôn ngữ mới bằng cách thêm một khối chuỗi.
+- **Dịch kết quả**: nguồn là tiếng Anh (bấm `EN` để đổi sang `VI` nếu đánh vần tiếng Việt không dấu); đích chọn trong 11 ngôn ngữ (danh sách `TARGET_LANGUAGES` trong `web/js/translate.js`).
+- Dịch dùng [MyMemory API](https://mymemory.translated.net/doc/spec.php): miễn phí, không cần key, giới hạn khoảng **5.000 ký tự/ngày cho mỗi địa chỉ IP**. Đây là phần duy nhất gửi dữ liệu ra ngoài (chỉ gửi chữ, không gửi hình). Muốn dùng dịch vụ khác (Google, DeepL…) chỉ cần sửa hàm `requestTranslation` trong `web/js/translate.js`; dịch vụ cần key thì nên đặt sau một server nhỏ để không lộ key.
 
 ### Deploy lên GitHub Pages
 Workflow `.github/workflows/pages.yml` tự chạy test và deploy thư mục `web/` mỗi khi push lên `main`. Lần đầu cần vào **Settings → Pages → Source: GitHub Actions**. Trang web sẽ có địa chỉ `https://<tên-tài-khoản>.github.io/<tên-repo>/`.
@@ -68,7 +77,7 @@ Mẹo để model tốt: nhiều người khác nhau, nhiều phông nền và �
 
 ```bash
 pytest -q training/tests   # đặc trưng bất biến khi dịch, co giãn, lật tay
-npm test                   # JS cho kết quả giống hệt Python (đặc trưng + xác suất)
+npm test                   # JS khớp Python, module dịch, đủ chuỗi giao diện
 ```
 
 ## Giới hạn
@@ -88,9 +97,11 @@ training/
   tests/                  unit test + sinh fixture kiểm tra JS
 web/
   index.html, style.css
-  js/app.js               camera, MediaPipe, ghép chữ
+  js/app.js               camera, MediaPipe, ghép chữ, giao diện
+  js/i18n.js              chuỗi giao diện đa ngôn ngữ
+  js/translate.js         dịch qua MyMemory API
   js/features.js          bản JS của features.py
   js/classifier.js        chạy MLP từ model.json
   model/model.json        model đã train
-  tests/                  kiểm tra JS khớp Python
+  tests/                  test JS (parity, dịch, i18n)
 ```
