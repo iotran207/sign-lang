@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ký Hiệu Tay</title>
+  <meta name="description" content="Nhận diện bảng chữ cái ngôn ngữ ký hiệu ASL bằng webcam, chạy hoàn toàn trên trình duyệt.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✋</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>✋ Ký Hiệu Tay</h1>
+    <p>Nhận diện bảng chữ cái ngôn ngữ ký hiệu (ASL) bằng webcam. Hình ảnh không rời khỏi máy của bạn.</p>
+  </header>
+
+  <main class="layout">
+    <section class="stage card">
+      <div class="video-wrap" id="videoWrap">
+        <video id="video" playsinline muted></video>
+        <img id="uploaded" alt="Ảnh đã tải lên" hidden>
+        <canvas id="overlay"></canvas>
+        <div class="placeholder" id="placeholder">
+          <p>Bấm <strong>Bật camera</strong> rồi giơ một tay trước camera.</p>
+        </div>
+      </div>
+      <div class="controls">
+        <button id="cameraBtn" class="primary" disabled>Bật camera</button>
+        <label class="button" for="fileInput">Thử bằng ảnh</label>
+        <input id="fileInput" type="file" accept="image/*" hidden>
+        <span id="status" class="status" role="status">Đang tải model…</span>
+      </div>
+    </section>
+
+    <section class="side">
+      <div class="card result">
+        <div class="letter" id="letter">–</div>
+        <div class="meta">
+          <div class="label-row"><span>Độ tin cậy</span><span id="confText">–</span></div>
+          <div class="bar"><div id="confBar"></div></div>
+          <div class="label-row"><span>Giữ yên để chốt chữ</span></div>
+          <div class="bar hold"><div id="holdBar"></div></div>
+          <ol class="top3" id="top3"></ol>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="text-head">
+          <h2>Văn bản</h2>
+          <span class="hint">Phím tắt: Space = cách, Backspace = xoá</span>
+        </div>
+        <output id="text" class="text-out" aria-live="polite"></output>
+        <div class="controls">
+          <button id="spaceBtn">Cách</button>
+          <button id="backBtn">Xoá</button>
+          <button id="clearBtn">Xoá hết</button>
+          <button id="speakBtn">🔊 Đọc to</button>
+        </div>
+      </div>
+
+      <details class="card help">
+        <summary>Hướng dẫn &amp; giới hạn</summary>
+        <ul>
+          <li>Nhận diện 26 chữ cái ASL (A–Z) theo tư thế tĩnh của một bàn tay.</li>
+          <li>Giữ yên một ký hiệu khoảng 0,6 giây để chữ được thêm vào văn bản. Muốn gõ chữ lặp (ví dụ LL), hạ tay xuống rồi giơ lại.</li>
+          <li>J và Z vốn là ký hiệu có chuyển động; model chỉ nhận tư thế cuối.</li>
+          <li>Ánh sáng đủ, nền gọn và cả bàn tay nằm trong khung sẽ cho kết quả tốt nhất.</li>
+          <li>Tra cứu hình các chữ cái: <a href="https://en.wikipedia.org/wiki/American_manual_alphabet" target="_blank" rel="noopener">American manual alphabet</a>.</li>
+        </ul>
+      </details>
+    </section>
+  </main>
+
+  <footer class="foot">Chạy bằng MediaPipe Hand Landmarker và một mạng nơ-ron nhỏ ngay trong trình duyệt.</footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "name": "sign-language-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node web/tests/parity.test.mjs"
+  }
+}
