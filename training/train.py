@@ -1,6 +1,6 @@
-"""Train MLP nhận diện ký hiệu từ CSV đặc trưng và xuất model cho web.
+"""Train MLP nhận diện ký hiệu từ CSV đặc trưng và xuất model cho app.
 
-    python training/train.py --data data/landmarks.csv --output web/model/model.json
+    python training/train.py --data data/landmarks.csv --output mobile/src/assets/model.json
 
 Có thể truyền nhiều file CSV cho --data (ví dụ dữ liệu Kaggle + dữ liệu tự thu).
 """
@@ -70,7 +70,7 @@ def export_model(scaler, clf, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", nargs="+", default=["data/landmarks.csv"])
-    parser.add_argument("--output", default="web/model/model.json")
+    parser.add_argument("--output", default="mobile/src/assets/model.json")
     parser.add_argument("--augment", type=int, default=2, help="số bản sao augment cho mỗi mẫu train")
     parser.add_argument("--hidden", type=int, nargs="+", default=[128, 64])
     parser.add_argument("--seed", type=int, default=42)

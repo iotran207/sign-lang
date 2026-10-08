@@ -1,6 +1,7 @@
-// Chuỗi giao diện theo ngôn ngữ. Thêm ngôn ngữ mới: thêm một khoá vào STRINGS với đủ các chuỗi.
+// Chuỗi giao diện theo ngôn ngữ. STRINGS: phần camera (đủ 7 ngôn ngữ); APP_STRINGS (appStrings.ts): các màn hình mới.
+import { APP_STRINGS } from "./appStrings";
 
-export const STRINGS = {
+export const STRINGS: Record<string, Record<string, string>> = {
   vi: {
     name: "Tiếng Việt",
     loading: "Đang tải…",
@@ -178,11 +179,12 @@ export const STRINGS = {
   },
 };
 
+
 export const UI_LANGUAGES = Object.keys(STRINGS);
 
-export function pickLanguage(saved, browserLanguages = []) {
+export function pickLanguage(saved: string | null | undefined, deviceLanguages: readonly string[] = []): string {
   if (saved && STRINGS[saved]) return saved;
-  for (const tag of browserLanguages) {
+  for (const tag of deviceLanguages) {
     const base = tag.toLowerCase().split("-")[0];
     if (STRINGS[base]) return base;
   }
@@ -191,21 +193,14 @@ export function pickLanguage(saved, browserLanguages = []) {
 
 let current = "en";
 
-export function setLanguage(lang) {
+export function setLanguage(lang: string): string {
   current = STRINGS[lang] ? lang : "en";
   return current;
 }
 
-export function t(key) {
-  return STRINGS[current][key] ?? STRINGS.en[key] ?? key;
-}
-
-// Gán chữ cho mọi phần tử có data-i18n (nội dung) hoặc data-i18n-title (title + aria-label).
-export function applyTranslations(root = document) {
-  document.documentElement.lang = current;
-  root.querySelectorAll("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
-  root.querySelectorAll("[data-i18n-title]").forEach((el) => {
-    el.title = t(el.dataset.i18nTitle);
-    el.setAttribute("aria-label", el.title);
-  });
+// t("sampleCount", { n: 5 }) → "5 mẫu"
+export function t(key: string, vars?: Record<string, string | number>): string {
+  let s = APP_STRINGS[current]?.[key] ?? STRINGS[current]?.[key] ?? APP_STRINGS.en[key] ?? STRINGS.en[key] ?? key;
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
+  return s;
 }

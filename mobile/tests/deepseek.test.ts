@@ -1,0 +1,80 @@
+import { expect, test } from "vitest";
+import { DEEPSEEK_URL, buildSmoothMessages, extractMemories, parseJSON, smoothSentence } from "../src/ai/deepseek";
+import type { Memory } from "../src/memory/retrieve";
+
+function fakeFetch(content: string, status = 200) {
+  const calls: { url: string; init: any }[] = [];
+  const fn = async (url: string, init: any) => {
+    calls.push({ url, init });
+    return {
+      ok: status === 200,
+      status,
+      json: async () => ({ choices: [{ message: { content } }] }),
+      text: async () => "error",
+    };
+  };
+  return { fn, calls };
+}
+
+const accident: Memory = {
+  id: 7,
+  text: "Bị tai nạn xe máy",
+  category: "health",
+  eventDate: "2026-10-05",
+  tags: ["tai nạn"],
+  consent: "ask",
+  createdAt: 0,
+};
+
+test("prompt chỉ chứa trí nhớ được phép, có ngày hôm nay và câu nháp", () => {
+  const msgs = buildSmoothMessages({
+    draft: "DAU XUONG",
+    recent: [{ role: "me", text: "Hôm qua tôi bị ngã", createdAt: 0 }],
+    memories: [accident],
+    language: "Tiếng Việt",
+    now: new Date(2026, 9, 7),
+  });
+  const user = msgs[1].content;
+  expect(user).toContain("2026-10-07");
+  expect(user).toContain('"DAU XUONG"');
+  expect(user).toContain("[id 7] (2026-10-05) Bị tai nạn xe máy");
+  expect(user).toContain("Người dùng: Hôm qua tôi bị ngã");
+  const empty = buildSmoothMessages({ draft: "x", recent: [], memories: [], language: "Tiếng Việt" });
+  expect(empty[1].content).not.toContain("được phép");
+});
+
+test("smoothSentence gửi đúng request và lọc id lạ", async () => {
+  const { fn, calls } = fakeFetch('{"sentence":"Tôi bị đau xương, 2 ngày trước tôi bị tai nạn xe.","used_memory_ids":[7, 99]}');
+  const out = await smoothSentence(
+    { apiKey: "sk-test", fetchFn: fn },
+    { draft: "dau xuong", recent: [], memories: [accident], language: "Tiếng Việt" },
+  );
+  expect(out).toEqual({ sentence: "Tôi bị đau xương, 2 ngày trước tôi bị tai nạn xe.", usedMemoryIds: [7] });
+  expect(calls[0].url).toBe(DEEPSEEK_URL);
+  expect(calls[0].init.headers.Authorization).toBe("Bearer sk-test");
+  const body = JSON.parse(calls[0].init.body);
+  expect(body.response_format).toEqual({ type: "json_object" });
+  expect(body.thinking).toEqual({ type: "disabled" });
+});
+
+test("thiếu key / key sai báo lỗi rõ ràng", async () => {
+  const input = { draft: "a", recent: [], memories: [], language: "vi" };
+  await expect(smoothSentence({ apiKey: "" }, input)).rejects.toThrow("missingKey");
+  const { fn } = fakeFetch("", 401);
+  await expect(smoothSentence({ apiKey: "x", fetchFn: fn }, input)).rejects.toThrow("badKey");
+});
+
+test("trích xuất trí nhớ chuẩn hoá dữ liệu model trả về", async () => {
+  const { fn } = fakeFetch(
+    '```json\n{"memories":[{"text":"Bị tai nạn xe máy","category":"health","event_date":"2026-10-05","tags":["tai nạn",""," xương "]},{"text":"","category":"x"},{"text":"Có con mèo","category":"pet","event_date":"hôm qua"}]}\n```',
+  );
+  const out = await extractMemories({ apiKey: "k", fetchFn: fn }, "2 ngày trước tôi bị tai nạn", "me");
+  expect(out).toEqual([
+    { text: "Bị tai nạn xe máy", category: "health", eventDate: "2026-10-05", tags: ["tai nạn", "xương"] },
+    { text: "Có con mèo", category: "other", eventDate: null, tags: [] },
+  ]);
+});
+
+test("parseJSON bóc khối code", () => {
+  expect(parseJSON<{ a: number }>('Kết quả:\n```json\n{"a":1}\n```')).toEqual({ a: 1 });
+});

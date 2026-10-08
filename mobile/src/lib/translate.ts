@@ -4,7 +4,9 @@
 const API_URL = "https://api.mymemory.translated.net/get";
 
 // Ngôn ngữ đích có thể chọn; code là mã ISO 639-1, speech là mã giọng đọc.
-export const TARGET_LANGUAGES = [
+export type Language = { code: string; name: string; speech: string; api?: string };
+
+export const TARGET_LANGUAGES: Language[] = [
   { code: "vi", name: "Tiếng Việt", speech: "vi-VN" },
   { code: "en", name: "English", speech: "en-US" },
   { code: "zh", name: "中文", speech: "zh-CN", api: "zh-CN" },
@@ -21,11 +23,13 @@ export const TARGET_LANGUAGES = [
 // Ngôn ngữ của chữ đánh vần: ASL thường là tiếng Anh, hoặc tiếng Việt không dấu.
 export const SOURCE_LANGUAGES = ["en", "vi"];
 
-export function findLanguage(code) {
+export function findLanguage(code: string): Language {
   return TARGET_LANGUAGES.find((l) => l.code === code) || TARGET_LANGUAGES[0];
 }
 
-async function requestTranslation(text, from, to, signal, fetchFn) {
+type FetchFn = (url: string, init?: { signal?: AbortSignal }) => Promise<{ ok: boolean; status?: number; json(): Promise<any> }>;
+
+async function requestTranslation(text: string, from: string, to: string, signal: AbortSignal, fetchFn: FetchFn): Promise<string> {
   const pair = `${findLanguage(from).api || from}|${findLanguage(to).api || to}`;
   const url = `${API_URL}?q=${encodeURIComponent(text)}&langpair=${encodeURIComponent(pair)}`;
   const res = await fetchFn(url, { signal });
@@ -38,18 +42,21 @@ async function requestTranslation(text, from, to, signal, fetchFn) {
 }
 
 export class Translator {
-  constructor(fetchFn = (...args) => fetch(...args)) {
+  fetchFn: FetchFn;
+  cache = new Map<string, string>();
+  controller: AbortController | null = null;
+
+  constructor(fetchFn: FetchFn = (url, init) => fetch(url, init)) {
     this.fetchFn = fetchFn;
-    this.cache = new Map();
-    this.controller = null;
   }
 
   // Huỷ yêu cầu đang chạy (nếu có) rồi dịch; trả về chuỗi đã dịch.
-  async translate(text, from, to) {
+  async translate(text: string, from: string, to: string): Promise<string> {
     const clean = text.trim();
     if (!clean || from === to) return clean;
     const key = `${from}|${to}|${clean.toLowerCase()}`;
-    if (this.cache.has(key)) return this.cache.get(key);
+    const cached = this.cache.get(key);
+    if (cached !== undefined) return cached;
     this.controller?.abort();
     this.controller = new AbortController();
     const result = await requestTranslation(clean.toLowerCase(), from, to, this.controller.signal, this.fetchFn);
