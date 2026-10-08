@@ -43,8 +43,8 @@ Mở **Expo Go** trên điện thoại (cùng mạng Wi‑Fi) và quét mã QR. 
 ## Model
 
 - `mobile/src/assets/model.json` — model gốc A–Z (MLP, định dạng do `training/train.py` xuất).
-- `mobile/src/assets/base_samples.json` — 60 mẫu landmark/chữ, dùng khi người dùng train model cá nhân trong Studio (`node scripts/make-base-samples.mjs <file.csv>`).
-- Train lại model gốc bằng Python: xem `training/` (`extract_landmarks.py`, `train.py`, `train_colab.ipynb`).
+- `mobile/src/assets/base_samples.json` — 60 mẫu landmark/chữ, dùng khi người dùng train model cá nhân trong Studio (`python training/make_base_samples.py --data <file.csv>...`).
+- Train lại model gốc bằng Python: xem `training/` (`extract_landmarks.py`, `train.py`, `make_base_samples.py`, `train_colab.ipynb`). Nguồn dữ liệu, giấy phép và độ chính xác của model hiện tại: `training/REPORT.md`.
 
 ## Kiểm tra
 
