@@ -1,8 +1,8 @@
 {
-  "name": "sign-language-web",
+  "name": "handspeak",
   "private": true,
-  "type": "module",
   "scripts": {
-    "test": "node web/tests/parity.test.mjs && node web/tests/translate.test.mjs && node web/tests/i18n.test.mjs"
+    "test": "npm --prefix mobile test",
+    "typecheck": "npm --prefix mobile run typecheck"
   }
 }

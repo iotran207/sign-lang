@@ -2,3 +2,4 @@ mediapipe>=0.10.20
 numpy>=1.26
 scikit-learn>=1.4
 pytest>=8
+pillow>=10

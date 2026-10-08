@@ -1,4 +1,4 @@
-"""Sinh web/tests/parity_fixture.json để kiểm tra JS cho kết quả giống Python.
+"""Sinh mobile/tests/parity_fixture.json để kiểm tra TypeScript cho kết quả giống Python.
 
     python training/tests/make_parity_fixture.py
 """
@@ -29,7 +29,7 @@ def predict_proba(model, feats):
 
 
 def main():
-    model = json.loads((ROOT / "web/model/model.json").read_text())
+    model = json.loads((ROOT / "mobile/src/assets/model.json").read_text())
     rng = np.random.default_rng(7)
     cases = []
     for i in range(10):
@@ -44,7 +44,7 @@ def main():
             "features": feats.tolist(),
             "probs": predict_proba(model, feats).tolist(),
         })
-    out = ROOT / "web/tests/parity_fixture.json"
+    out = ROOT / "mobile/tests/parity_fixture.json"
     out.write_text(json.dumps(cases))
     print(f"Đã ghi {len(cases)} trường hợp → {out}")
 
