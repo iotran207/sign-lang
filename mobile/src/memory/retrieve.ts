@@ -70,3 +70,15 @@ export function retrieveMemories(query: string, memories: Memory[], now = Date.n
   }
   return scored.sort((a, b) => b.score - a.score).slice(0, limit);
 }
+
+// Chọn ghi chú gửi kèm cho AI: các mục khớp từ khoá trước, rồi bù bằng những mục mới nhất
+// để AI tự suy luận cả khi câu nháp chỉ có vài từ không khớp tag nào. Bỏ các mục bị chặn.
+export function pickMemories(query: string, memories: Memory[], now = Date.now(), limit = 6): Memory[] {
+  const picked = retrieveMemories(query, memories, now, 3).map((s) => s.memory);
+  const recent = memories.filter((m) => m.consent !== "never").sort((a, b) => b.createdAt - a.createdAt);
+  for (const m of recent) {
+    if (picked.length >= limit) break;
+    if (!picked.some((p) => p.id === m.id)) picked.push(m);
+  }
+  return picked;
+}

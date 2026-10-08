@@ -9,7 +9,7 @@ Phần nhận diện và huấn luyện chạy **ngay trên điện thoại** (k
 ```
 Camera → MediaPipe Hand Landmarker (WASM trong WebView) → 21 điểm (x, y, z)
        → chuẩn hoá 63 số (features.ts) → MLP (classifier.ts) → ký hiệu + độ tin cậy
-       → giữ yên 0,6 giây → chốt vào văn bản → dịch / ✨ AI viết câu → đọc to
+       → giữ yên 0,6 giây → chốt chữ (hạ tay để cách từ) → "AI nói giúp" viết thành câu → đọc to
 ```
 
 - `mobile/src/vision/` — WebView chạy MediaPipe (Expo Go không cho thêm module native), gửi landmark về React Native.
@@ -22,7 +22,7 @@ Camera → MediaPipe Hand Landmarker (WASM trong WebView) → 21 điểm (x, y, 
 
 | Tab | Chức năng |
 | --- | --- |
-| **Camera** | Đánh vần bằng ký hiệu, dịch sang 11 ngôn ngữ. Nút ✨: AI viết thành câu hoàn chỉnh. Nếu có ghi chú cũ liên quan (vd "2 ngày trước bị tai nạn"), app **hỏi bạn có cho dùng không trước khi gửi**. Bấm "Đọc & gửi" để đọc to; AI tự tóm tắt điều đáng nhớ vào Ghi chú. |
+| **Camera** | Chỉ cần đánh vần vài từ khoá (hạ tay để cách từ, giữ nút xoá để xoá hết) rồi bấm **AI nói giúp**: AI tự dùng hội thoại gần đây và ghi chú cũ liên quan (vd "2 ngày trước bị tai nạn") để viết thành câu mượt, bằng ngôn ngữ chọn trong Cài đặt. Câu trả lời ghi rõ dựa trên ghi chú nào; chạm vào ghi chú để bỏ nó ra và viết lại. Ghi chú bị chặn không bao giờ được gửi; muốn được hỏi trước mỗi lần thì bật "Hỏi trước khi AI dùng ghi chú cũ" trong Cài đặt. Bấm "Đọc to" để đọc; AI tự tóm tắt điều đáng nhớ vào Ghi chú. |
 | **Ghi chú** | Các thông tin AI đã tóm tắt, chia theo nhóm (sức khoẻ, sự kiện, người…). Chỉ để xem; nhấn giữ để chặn hoặc xoá. |
 | **Studio** | 1) Tạo ký hiệu riêng (chữ, từ hoặc cả câu) và ghi mẫu bằng camera; thêm mẫu tay của bạn cho chữ A–Z. 2) Huấn luyện ngay trên máy, xem biểu đồ loss/độ chính xác. 3) Thử trực tiếp, chọn model đang dùng, xuất/nhập model. |
 | **Cài đặt** | Ngôn ngữ giao diện, ngôn ngữ AI trả lời, bật/tắt tự ghi nhớ, xoá dữ liệu. |

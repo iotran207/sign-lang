@@ -44,6 +44,10 @@ export function SettingsScreen() {
           <Text style={[styles.label, { flex: 1, paddingRight: 12 }]}>{t("autoMemory")}</Text>
           <Switch value={settings.autoMemory} onValueChange={(v) => update({ autoMemory: v })} trackColor={{ true: colors.accent }} thumbColor="#fff" />
         </View>
+        <View style={styles.row}>
+          <Text style={[styles.label, { flex: 1, paddingRight: 12 }]}>{t("askMemory")}</Text>
+          <Switch value={settings.askMemory} onValueChange={(v) => update({ askMemory: v })} trackColor={{ true: colors.accent }} thumbColor="#fff" />
+        </View>
       </Card>
 
       <View style={{ gap: 10, marginTop: 20 }}>

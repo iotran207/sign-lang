@@ -63,6 +63,7 @@ const ICONS = {
   sparkle: <Path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" />,
   plus: <Path d="M12 5v14M5 12h14" />,
   close: <Path d="M6 6l12 12M18 6 6 18" />,
+  retry: <Path d="M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5" />,
   trash: <Path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" />,
   globe: (
     <>

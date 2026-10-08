@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { HoldTracker, appendSign, makeSignLabel } from "../src/lib/hold";
+import { HoldTracker, WordGapTracker, appendSign, endWord, makeSignLabel } from "../src/lib/hold";
 
 test("chỉ chốt sau khi giữ đủ lâu, mỗi lần giữ một lần", () => {
   const h = new HoldTracker(600, 0.8);
@@ -34,4 +34,21 @@ test("chữ cái nối liền, từ thì cách nhau", () => {
   expect(appendSign("HI", "xin chào")).toBe("HI xin chào ");
   expect(appendSign("", "cảm ơn")).toBe("cảm ơn ");
   expect(appendSign("xin chào ", "bạn")).toBe("xin chào bạn ");
+});
+
+test("hạ tay đủ lâu thì tách từ đúng một lần", () => {
+  const g = new WordGapTracker(900);
+  expect(g.update(false, 0)).toBe(false); // chưa từng thấy tay
+  g.update(true, 1000);
+  expect(g.update(false, 1500)).toBe(false);
+  expect(g.update(false, 1900)).toBe(true);
+  expect(g.update(false, 3000)).toBe(false);
+  g.update(true, 4000);
+  expect(g.update(false, 5000)).toBe(true);
+});
+
+test("endWord chỉ thêm một dấu cách", () => {
+  expect(endWord("")).toBe("");
+  expect(endWord("DAU")).toBe("DAU ");
+  expect(endWord("DAU ")).toBe("DAU ");
 });

@@ -4,16 +4,15 @@ import { getLocales } from "expo-localization";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { kvGet, kvSet } from "../db";
 import { pickLanguage, setLanguage } from "../lib/i18n";
-import { SOURCE_LANGUAGES, TARGET_LANGUAGES } from "../lib/translate";
+import { TARGET_LANGUAGES } from "../lib/translate";
 
 const API_KEY = process.env.EXPO_PUBLIC_DEEPSEEK_API_KEY ?? "";
 
 export type Settings = {
   uiLang: string;
-  srcLang: string; // ngôn ngữ chữ đánh vần (en | vi)
-  dstLang: string; // dịch sang (màn Camera)
   aiLang: string; // AI viết câu bằng ngôn ngữ nào
   autoMemory: boolean;
+  askMemory: boolean; // hỏi trước khi gửi ghi chú cũ cho AI (mặc định: AI tự dùng)
 };
 
 type Ctx = {
@@ -27,14 +26,12 @@ const SettingsContext = createContext<Ctx | null>(null);
 function load(): Settings {
   const device = getLocales().map((l) => l.languageTag);
   const uiLang = setLanguage(pickLanguage(kvGet("uiLang"), device));
-  const src = kvGet("srcLang");
   const valid = (code: string | null) => (code && TARGET_LANGUAGES.some((l) => l.code === code) ? code : null);
   return {
     uiLang,
-    srcLang: src && SOURCE_LANGUAGES.includes(src) ? src : "en",
-    dstLang: valid(kvGet("dstLang")) ?? (uiLang !== "en" ? uiLang : "vi"),
     aiLang: valid(kvGet("aiLang")) ?? (valid(uiLang) ?? "vi"),
     autoMemory: kvGet("autoMemory") !== "0",
+    askMemory: kvGet("askMemory") === "1",
   };
 }
 

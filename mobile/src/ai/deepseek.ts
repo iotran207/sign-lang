@@ -84,7 +84,7 @@ export type ChatTurn = { role: "me" | "partner"; text: string; createdAt: number
 export type SmoothInput = {
   draft: string; // câu đánh vần thô, vd "DAU XUONG"
   recent: ChatTurn[]; // vài tin nhắn gần nhất (cũ → mới)
-  memories: Memory[]; // CHỈ những mục người dùng đã đồng ý dùng
+  memories: Memory[]; // ghi chú gửi kèm (không gồm mục người dùng đã chặn)
   language: string; // tên ngôn ngữ đầu ra, vd "Tiếng Việt"
   now?: Date;
 };
@@ -95,12 +95,14 @@ export function buildSmoothMessages(input: SmoothInput): ChatMessage[] {
   const now = input.now ?? new Date();
   const system = [
     "Bạn là trợ thủ giao tiếp cho người khiếm thính/khiếm thanh dùng ngôn ngữ ký hiệu.",
-    "Người dùng đánh vần vài từ khoá bằng ký hiệu tay (thường không dấu, thiếu ngữ pháp).",
-    "Nhiệm vụ: viết lại thành MỘT câu nói tự nhiên, ngôi thứ nhất (\"tôi\"), ngắn gọn, đúng ý người dùng, để đọc to cho người đối diện.",
+    "Người dùng chỉ đánh vần VÀI TỪ KHOÁ bằng ký hiệu tay: thường không dấu, thiếu ngữ pháp, có thể sai một hai chữ cái",
+    "do camera nhận nhầm (hay gặp: H↔K, U↔R↔V, M↔N, X↔Z, E↔S). Hãy đoán từ người dùng định nói.",
+    "Nhiệm vụ: dựa vào từ khoá, hội thoại gần đây và ghi chú về người dùng, viết thành MỘT câu nói tự nhiên, lịch sự,",
+    "ngôi thứ nhất (\"tôi\"), ngắn gọn, đúng ý, để đọc to cho người đối diện.",
     "Quy tắc:",
-    "- Không bịa thêm thông tin. Chỉ dùng: câu nháp, các câu người dùng đã nói gần đây và các THÔNG TIN ĐÃ ĐƯỢC PHÉP DÙNG.",
-    "- Nếu một thông tin được phép dùng giúp người đối diện hiểu rõ hơn (vd bác sĩ cần biết bệnh sử), hãy lồng ghép ngắn gọn, nói rõ thời gian tương đối (vd \"2 ngày trước\").",
-    "- Nếu thông tin không liên quan thì bỏ qua.",
+    "- Không bịa thêm thông tin. Chỉ dùng: từ khoá, các câu trong hội thoại gần đây và GHI CHÚ VỀ NGƯỜI DÙNG.",
+    "- Chỉ dùng một ghi chú khi nó thật sự liên quan tới từ khoá và giúp người đối diện hiểu rõ hơn (vd bác sĩ cần biết bệnh sử);",
+    "  khi dùng thì lồng ghép ngắn gọn, nói rõ thời gian tương đối (vd \"2 ngày trước\"). Ghi chú không liên quan thì bỏ qua.",
     `- Trả lời bằng ${input.language}.`,
     'Chỉ trả về JSON dạng: {"sentence": "...", "used_memory_ids": [số id đã dùng]}',
   ].join("\n");
@@ -111,10 +113,10 @@ export function buildSmoothMessages(input: SmoothInput): ChatMessage[] {
     for (const t of input.recent) lines.push(`- ${t.role === "me" ? "Người dùng" : "Người đối diện"}: ${t.text}`);
   }
   if (input.memories.length) {
-    lines.push("Thông tin đã được phép dùng:");
+    lines.push("Ghi chú về người dùng (chỉ dùng nếu liên quan):");
     for (const m of input.memories) lines.push(`- [id ${m.id}]${m.eventDate ? ` (${m.eventDate})` : ""} ${m.text}`);
   }
-  lines.push(`Câu nháp đánh vần: "${input.draft.trim()}"`);
+  lines.push(`Từ khoá đánh vần: "${input.draft.trim()}"`);
   return [
     { role: "system", content: system },
     { role: "user", content: lines.join("\n") },

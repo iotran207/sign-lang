@@ -59,3 +59,31 @@ export function appendSign(text: string, display: string): string {
   const sep = text && !text.endsWith(" ") ? " " : "";
   return `${text}${sep}${display} `;
 }
+
+// Hạ tay (không thấy bàn tay) một lúc sau khi đã đánh vần → tự thêm dấu cách để tách từ,
+// nên không cần nút dấu cách. Chỉ thêm một lần cho mỗi lần hạ tay.
+export const WORD_GAP_MS = 900;
+
+export class WordGapTracker {
+  private lastSeen = 0;
+  private fired = true;
+
+  constructor(private gapMs = WORD_GAP_MS) {}
+
+  // Trả về true đúng một lần khi tay biến mất đủ lâu kể từ lần cuối nhìn thấy.
+  update(handVisible: boolean, now: number): boolean {
+    if (handVisible) {
+      this.lastSeen = now;
+      this.fired = false;
+      return false;
+    }
+    if (this.fired || now - this.lastSeen < this.gapMs) return false;
+    this.fired = true;
+    return true;
+  }
+}
+
+// Thêm dấu cách cuối câu nháp nếu cần (không thêm vào chuỗi rỗng hoặc đã có dấu cách).
+export function endWord(text: string): string {
+  return text && !text.endsWith(" ") ? `${text} ` : text;
+}

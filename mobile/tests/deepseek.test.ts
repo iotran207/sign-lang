@@ -40,7 +40,7 @@ test("prompt chỉ chứa trí nhớ được phép, có ngày hôm nay và câu
   expect(user).toContain("[id 7] (2026-10-05) Bị tai nạn xe máy");
   expect(user).toContain("Người dùng: Hôm qua tôi bị ngã");
   const empty = buildSmoothMessages({ draft: "x", recent: [], memories: [], language: "Tiếng Việt" });
-  expect(empty[1].content).not.toContain("được phép");
+  expect(empty[1].content).not.toContain("Ghi chú về người dùng");
 });
 
 test("smoothSentence gửi đúng request và lọc id lạ", async () => {

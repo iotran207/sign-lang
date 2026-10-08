@@ -1,11 +1,13 @@
-// Luồng trợ thủ AI: tìm ghi chú liên quan (trên máy) → hỏi người dùng có dùng không → DeepSeek viết
-// câu hoàn chỉnh → người dùng chấp nhận thì đọc to, lưu vào lịch sử và AI tóm tắt thành ghi chú.
+// Luồng trợ thủ AI: người dùng chỉ đánh vần vài từ khoá → chọn ghi chú cũ liên quan (trên máy) → DeepSeek
+// tự phân tích và viết câu hoàn chỉnh → người dùng bấm đọc thì đọc to, lưu lịch sử và tóm tắt thành ghi chú.
+// Ghi chú bị chặn không bao giờ được gửi; người dùng có thể bỏ từng ghi chú khỏi câu trả lời hoặc bật
+// "hỏi trước khi dùng ghi chú" trong Cài đặt.
 import * as Speech from "expo-speech";
 import { useCallback, useEffect, useState } from "react";
 import { addMemories, addMessage, listMemories, listMessages, updateMemory } from "../db";
 import { t } from "../lib/i18n";
 import { findLanguage } from "../lib/translate";
-import { retrieveMemories, type Memory, type ScoredMemory } from "../memory/retrieve";
+import { pickMemories, type Memory } from "../memory/retrieve";
 import { useSettings } from "../state/settings";
 import { DeepSeekError, extractMemories, smoothSentence } from "./deepseek";
 
@@ -14,7 +16,7 @@ const RECENT_FOR_RETRIEVAL = 3;
 
 export type AssistantPhase =
   | { kind: "idle" }
-  | { kind: "consent"; draft: string; candidates: ScoredMemory[]; selected: Set<number> }
+  | { kind: "consent"; draft: string; candidates: Memory[]; selected: Set<number> }
   | { kind: "loading"; draft: string }
   | { kind: "suggestion"; draft: string; sentence: string; used: Memory[]; allowed: Memory[] }
   | { kind: "error"; draft: string; message: string; allowed: Memory[] };
@@ -60,20 +62,28 @@ export function useAssistant() {
     [apiKey, language.name],
   );
 
-  // Bắt đầu: nếu có ghi chú liên quan thì hỏi trước khi gửi bất kỳ thông tin cũ nào cho AI.
+  // Bắt đầu: chọn ghi chú liên quan; chỉ hỏi trước khi gửi nếu người dùng bật tuỳ chọn đó.
   const start = useCallback(
     async (draft: string) => {
       const clean = draft.trim();
       if (!clean) return;
       const recent = (await listMessages(RECENT_FOR_RETRIEVAL)).map((m) => m.text);
-      const candidates = retrieveMemories([clean, ...recent].join(" "), await listMemories());
-      if (candidates.length) {
-        setPhase({ kind: "consent", draft: clean, candidates, selected: new Set(candidates.map((c) => c.memory.id)) });
+      const candidates = pickMemories([clean, ...recent].join(" "), await listMemories());
+      if (settings.askMemory && candidates.length) {
+        setPhase({ kind: "consent", draft: clean, candidates, selected: new Set(candidates.map((m) => m.id)) });
       } else {
-        run(clean, []);
+        run(clean, candidates);
       }
     },
-    [run],
+    [run, settings.askMemory],
+  );
+
+  // Bỏ một ghi chú khỏi câu trả lời hiện tại rồi viết lại.
+  const exclude = useCallback(
+    (id: number) => {
+      if (phase.kind === "suggestion") run(phase.draft, phase.allowed.filter((m) => m.id !== id));
+    },
+    [phase, run],
   );
 
   const toggle = useCallback((id: number) => {
@@ -90,7 +100,7 @@ export function useAssistant() {
     await updateMemory(id, { consent: "never" });
     setPhase((p) => {
       if (p.kind !== "consent") return p;
-      const candidates = p.candidates.filter((c) => c.memory.id !== id);
+      const candidates = p.candidates.filter((m) => m.id !== id);
       const selected = new Set(p.selected);
       selected.delete(id);
       return { ...p, candidates, selected };
@@ -100,7 +110,7 @@ export function useAssistant() {
   const confirm = useCallback(
     (use: boolean) => {
       if (phase.kind !== "consent") return;
-      const allowed = use ? phase.candidates.filter((c) => phase.selected.has(c.memory.id)).map((c) => c.memory) : [];
+      const allowed = use ? phase.candidates.filter((m) => phase.selected.has(m.id)) : [];
       run(phase.draft, allowed);
     },
     [phase, run],
@@ -134,5 +144,5 @@ export function useAssistant() {
     [apiKey, language.speech, settings.autoMemory],
   );
 
-  return { phase, toast, start, toggle, neverUse, confirm, retry, cancel, speakAndSave };
+  return { phase, toast, start, toggle, neverUse, confirm, retry, cancel, exclude, speakAndSave };
 }

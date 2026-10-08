@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { type Memory, foldVietnamese, retrieveMemories } from "../src/memory/retrieve";
+import { type Memory, foldVietnamese, pickMemories, retrieveMemories } from "../src/memory/retrieve";
 
 const DAY = 86_400_000;
 const now = Date.parse("2026-10-07T10:00:00");
@@ -37,4 +37,10 @@ test("tag nhiều từ khớp nguyên cụm", () => {
 test("bỏ qua mục người dùng đã cấm và câu không liên quan", () => {
   expect(retrieveMemories("bac si oi", memories, now).map((s) => s.memory.id)).not.toContain(4);
   expect(retrieveMemories("xin chao", memories, now)).toEqual([]);
+});
+
+test("pickMemories: mục khớp trước, bù bằng mục mới nhất, bỏ mục bị chặn", () => {
+  expect(pickMemories("DAU XUONG", memories, now).map((m) => m.id)).toEqual([1, 3, 2]);
+  expect(pickMemories("XIN CHAO", memories, now).map((m) => m.id)).toEqual([2, 1, 3]);
+  expect(pickMemories("XIN CHAO", memories, now, 1).map((m) => m.id)).toEqual([2]);
 });

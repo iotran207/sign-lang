@@ -27,7 +27,7 @@ export function ConsentModal({
           <Text style={styles.title}>{t("consentTitle")}</Text>
           <Text style={styles.body}>{t("consentBody")}</Text>
           {visible &&
-            phase.candidates.map(({ memory }) => {
+            phase.candidates.map((memory) => {
               const on = phase.selected.has(memory.id);
               return (
                 <View key={memory.id} style={styles.row}>
