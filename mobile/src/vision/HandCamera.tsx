@@ -1,8 +1,9 @@
 // Camera nhận diện bàn tay: WebView chạy MediaPipe, React Native nhận 21 điểm rồi chuẩn hoá thành 63 đặc trưng.
-import { useCameraPermissions } from "expo-camera";
+import { useCameraPermissions, useMicrophonePermissions } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
+import { ClapDetector } from "../lib/clap";
 import { normalizeLandmarks } from "../lib/features";
 import { t } from "../lib/i18n";
 import { colors, radius } from "../theme";
@@ -10,11 +11,16 @@ import { TRACKER_HTML } from "./trackerHtml";
 
 export type Facing = "user" | "environment";
 
+// wrist: vị trí cổ tay trên màn hình (0..1), đã lật theo hình gương của camera trước — dùng cho cử chỉ vuốt.
+export type FrameInfo = { detectMs: number; wrist: { x: number; y: number } | null };
+
 type Props = {
   active: boolean;
   facing: Facing;
   // Gọi mỗi khung hình: đặc trưng 63 số, hoặc null nếu không thấy tay
-  onFeatures: (features: Float64Array | null, info: { detectMs: number }) => void;
+  onFeatures: (features: Float64Array | null, info: FrameInfo) => void;
+  // Có truyền thì bật micro để nghe "vỗ tay 2 lần" (âm thanh không được ghi lại hay gửi đi)
+  onClap?: () => void;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -22,15 +28,32 @@ type TrackerMessage =
   | { type: "ready" }
   | { type: "camera"; facing: Facing }
   | { type: "error"; message: string }
-  | { type: "frame"; ms: number; aspect: number; left: boolean; lm: number[][] | null };
+  | { type: "frame"; ms: number; aspect: number; left: boolean; lm: number[][] | null }
+  | { type: "audio"; blockMs: number; blocks: [number, number][] }
+  | { type: "micError"; message: string };
 
-export function HandCamera({ active, facing, onFeatures, style }: Props) {
+export function HandCamera({ active, facing, onFeatures, onClap, style }: Props) {
   const [permission, requestPermission] = useCameraPermissions();
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const webview = useRef<WebView>(null);
   const onFeaturesRef = useRef(onFeatures);
   onFeaturesRef.current = onFeatures;
+  const onClapRef = useRef(onClap);
+  onClapRef.current = onClap;
+  const clap = useRef({ detector: new ClapDetector(), t: 0 });
+  const wantsClap = !!onClap;
+  const [micPermission, requestMicPermission] = useMicrophonePermissions();
+  const micGranted = !!micPermission?.granted;
+
+  useEffect(() => {
+    if (wantsClap && micPermission && !micPermission.granted && micPermission.canAskAgain) requestMicPermission();
+  }, [wantsClap, micPermission, requestMicPermission]);
+
+  useEffect(() => {
+    if (!ready) return;
+    webview.current?.injectJavaScript(`window.handspeak && window.handspeak.setClap(${wantsClap && micGranted}); true;`);
+  }, [ready, wantsClap, micGranted]);
 
   useEffect(() => {
     if (permission && !permission.granted && permission.canAskAgain) requestPermission();
@@ -40,9 +63,9 @@ export function HandCamera({ active, facing, onFeatures, style }: Props) {
   useEffect(() => {
     if (!ready) return;
     webview.current?.injectJavaScript(
-      `window.signa && (window.signa.setFacing(${JSON.stringify(facing)}), window.signa.setActive(${active})); true;`,
+      `window.handspeak && (window.handspeak.setFacing(${JSON.stringify(facing)}), window.handspeak.setActive(${active})); true;`,
     );
-    if (!active) onFeaturesRef.current(null, { detectMs: 0 });
+    if (!active) onFeaturesRef.current(null, { detectMs: 0, wrist: null });
   }, [ready, active, facing]);
 
   function onMessage(e: WebViewMessageEvent) {
@@ -60,6 +83,14 @@ export function HandCamera({ active, facing, onFeatures, style }: Props) {
     } else if (msg.type === "error") {
       console.warn("HandCamera:", msg.message);
       setError(msg.message);
+    } else if (msg.type === "micError") {
+      console.warn("HandCamera micro:", msg.message);
+    } else if (msg.type === "audio") {
+      const c = clap.current;
+      for (const [peak, rms] of msg.blocks) {
+        c.t += msg.blockMs;
+        if (c.detector.update({ peak, rms }, c.t)) onClapRef.current?.();
+      }
     } else if (msg.type === "frame") {
       let features: Float64Array | null = null;
       if (msg.lm) {
@@ -73,7 +104,8 @@ export function HandCamera({ active, facing, onFeatures, style }: Props) {
           features = null;
         }
       }
-      onFeaturesRef.current(features, { detectMs: msg.ms });
+      const wrist = features && msg.lm ? { x: facing === "user" ? 1 - msg.lm[0][0] : msg.lm[0][0], y: msg.lm[0][1] } : null;
+      onFeaturesRef.current(features, { detectMs: msg.ms, wrist });
     }
   }
 

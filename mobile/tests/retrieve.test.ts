@@ -15,7 +15,7 @@ const mem = (id: number, text: string, tags: string[], daysAgo: number, consent:
 
 const memories = [
   mem(1, "Bị tai nạn xe máy", ["tai nạn", "chấn thương", "xương", "đau", "bác sĩ"], 2),
-  mem(2, "Thích ăn phở", ["phở", "ăn sáng", "món ăn"], 1),
+  { ...mem(2, "Thích ăn phở", ["phở", "ăn sáng", "món ăn"], 1), category: "preference" },
   mem(3, "Gãy tay năm ngoái", ["gãy", "xương", "tay"], 300),
   mem(4, "Dị ứng penicillin", ["dị ứng", "thuốc", "bác sĩ"], 5, "never"),
 ];
@@ -39,8 +39,9 @@ test("bỏ qua mục người dùng đã cấm và câu không liên quan", () =
   expect(retrieveMemories("xin chao", memories, now)).toEqual([]);
 });
 
-test("pickMemories: mục khớp trước, bù bằng mục mới nhất, bỏ mục bị chặn", () => {
+test("pickMemories: mục khớp trước, bù vài mục mới nhất làm ứng viên, bỏ mục bị chặn", () => {
   expect(pickMemories("DAU XUONG", memories, now).map((m) => m.id)).toEqual([1, 3, 2]);
-  expect(pickMemories("XIN CHAO", memories, now).map((m) => m.id)).toEqual([2, 1, 3]);
+  // không khớp gì → vẫn gửi vài ghi chú mới nhất để AI tự quyết (needs_memory)
+  expect(pickMemories("CHONG MAT", memories, now).map((m) => m.id)).toEqual([2, 1, 3]);
   expect(pickMemories("XIN CHAO", memories, now, 1).map((m) => m.id)).toEqual([2]);
 });

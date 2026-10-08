@@ -1,5 +1,5 @@
 {
-  "name": "signa-mobile",
+  "name": "handspeak-mobile",
   "version": "1.0.0",
   "main": "index.ts",
   "dependencies": {
@@ -31,7 +31,8 @@
     "web": "expo start --web",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
-    "base-samples": "node scripts/make-base-samples.mjs"
+    "base-samples": "node scripts/make-base-samples.mjs",
+    "train-export": "node --experimental-transform-types --no-warnings scripts/train-export.mjs"
   },
   "private": true
 }

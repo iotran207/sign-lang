@@ -97,11 +97,61 @@ export const TRACKER_HTML = `<!doctype html>
     requestAnimationFrame(loop);
   }
 
+  // Micro cho cử chỉ "vỗ tay 2 lần": chỉ tính độ lớn (đỉnh, RMS) từng khối ~20 ms rồi gửi về,
+  // không ghi âm, không gửi âm thanh đi đâu. Việc nhận tiếng vỗ tay nằm ở src/lib/clap.ts.
+  let audioCtx = null, audioStream = null, clapOn = false;
+  async function startAudio() {
+    stopAudio();
+    try {
+      audioStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        video: false,
+      });
+    } catch (e) {
+      post({ type: "micError", message: String(e && e.message || e) });
+      return;
+    }
+    audioCtx = new AudioContext();
+    audioCtx.resume().catch(() => {});
+    const source = audioCtx.createMediaStreamSource(audioStream);
+    const node = audioCtx.createScriptProcessor(1024, 1, 1);
+    const blockMs = (1024 / audioCtx.sampleRate) * 1000;
+    let blocks = [];
+    node.onaudioprocess = (ev) => {
+      const d = ev.inputBuffer.getChannelData(0);
+      let peak = 0, sum = 0;
+      for (let i = 0; i < d.length; i++) {
+        const v = d[i] < 0 ? -d[i] : d[i];
+        if (v > peak) peak = v;
+        sum += d[i] * d[i];
+      }
+      blocks.push([+peak.toFixed(4), +Math.sqrt(sum / d.length).toFixed(5)]);
+      if (blocks.length >= 4) {
+        post({ type: "audio", blockMs, blocks });
+        blocks = [];
+      }
+    };
+    source.connect(node);
+    node.connect(audioCtx.destination); // Chrome chỉ chạy onaudioprocess khi nút được nối ra (đầu ra là im lặng)
+  }
+
+  function stopAudio() {
+    if (audioStream) audioStream.getTracks().forEach((t) => t.stop());
+    if (audioCtx) audioCtx.close().catch(() => {});
+    audioStream = null;
+    audioCtx = null;
+  }
+
   // React Native điều khiển qua injectJavaScript
-  window.signa = {
+  window.handspeak = {
     setActive(on) {
       active = !!on;
       if (active && landmarker) startCamera(); else stopCamera();
+      if (active && clapOn) { if (!audioCtx) startAudio(); } else stopAudio();
+    },
+    setClap(on) {
+      clapOn = !!on;
+      if (active && clapOn) { if (!audioCtx) startAudio(); } else stopAudio();
     },
     setFacing(f) {
       facing = f;

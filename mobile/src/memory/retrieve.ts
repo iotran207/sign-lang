@@ -56,8 +56,9 @@ export function retrieveMemories(query: string, memories: Memory[], now = Date.n
         matched.add(ft);
       }
     }
+    // Từ trong nội dung ghi chú: bỏ từ 2 chữ cái ("di", "bi", "xe"…) vì khớp nhầm quá nhiều; tag đã lo phần chính.
     for (const w of words(memory.text)) {
-      if (queryWords.has(w) && !matched.has(w)) {
+      if (w.length > 2 && queryWords.has(w) && !matched.has(w)) {
         score += 0.5;
         matched.add(w);
       }
@@ -71,10 +72,11 @@ export function retrieveMemories(query: string, memories: Memory[], now = Date.n
   return scored.sort((a, b) => b.score - a.score).slice(0, limit);
 }
 
-// Chọn ghi chú gửi kèm cho AI: các mục khớp từ khoá trước, rồi bù bằng những mục mới nhất
-// để AI tự suy luận cả khi câu nháp chỉ có vài từ không khớp tag nào. Bỏ các mục bị chặn.
-export function pickMemories(query: string, memories: Memory[], now = Date.now(), limit = 6): Memory[] {
-  const picked = retrieveMemories(query, memories, now, 3).map((s) => s.memory);
+// Chọn ghi chú ứng viên gửi kèm cho AI: các mục khớp từ khoá trước, rồi bù bằng vài mục mới nhất để AI tự suy
+// luận cả khi từ khoá không khớp tag nào (vd "chóng mặt" ↔ tai nạn hôm trước). AI tự quyết có cần dùng hay không
+// (trường needs_memory), nên chỉ gửi ít mục. Bỏ các mục bị chặn.
+export function pickMemories(query: string, memories: Memory[], now = Date.now(), limit = 4): Memory[] {
+  const picked = retrieveMemories(query, memories, now, limit).map((s) => s.memory);
   const recent = memories.filter((m) => m.consent !== "never").sort((a, b) => b.createdAt - a.createdAt);
   for (const m of recent) {
     if (picked.length >= limit) break;

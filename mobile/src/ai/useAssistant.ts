@@ -11,7 +11,10 @@ import { pickMemories, type Memory } from "../memory/retrieve";
 import { useSettings } from "../state/settings";
 import { DeepSeekError, extractMemories, smoothSentence } from "./deepseek";
 
-const RECENT_FOR_AI = 10;
+// Chỉ gửi vài tin của cuộc trò chuyện đang diễn ra: tin cũ hơn đã nằm trong ghi chú (nếu đáng nhớ), gửi kèm thì
+// AI hay lặp lại chủ đề cũ vào câu mới.
+const RECENT_FOR_AI = 4;
+const RECENT_WINDOW_MS = 10 * 60_000;
 const RECENT_FOR_RETRIEVAL = 3;
 
 export type AssistantPhase =
@@ -45,8 +48,9 @@ export function useAssistant() {
     async (draft: string, allowed: Memory[]) => {
       setPhase({ kind: "loading", draft });
       try {
-        const recent = await listMessages(RECENT_FOR_AI);
-        const result = await smoothSentence({ apiKey }, { draft, recent, memories: allowed, language: language.name });
+        const since = Date.now() - RECENT_WINDOW_MS;
+        const recent = (await listMessages(RECENT_FOR_AI)).filter((m) => m.createdAt >= since);
+        const result = await smoothSentence({ apiKey }, { draft, recent, memories: allowed, language: language.name, context: settings.context });
         setPhase({
           kind: "suggestion",
           draft,
@@ -59,7 +63,7 @@ export function useAssistant() {
         setPhase({ kind: "error", draft, message: assistantErrorText(err), allowed });
       }
     },
-    [apiKey, language.name],
+    [apiKey, language.name, settings.context],
   );
 
   // Bắt đầu: chọn ghi chú liên quan; chỉ hỏi trước khi gửi nếu người dùng bật tuỳ chọn đó.
@@ -67,15 +71,16 @@ export function useAssistant() {
     async (draft: string) => {
       const clean = draft.trim();
       if (!clean) return;
-      const recent = (await listMessages(RECENT_FOR_RETRIEVAL)).map((m) => m.text);
-      const candidates = pickMemories([clean, ...recent].join(" "), await listMemories());
+      const since = Date.now() - RECENT_WINDOW_MS;
+      const recent = (await listMessages(RECENT_FOR_RETRIEVAL)).filter((m) => m.createdAt >= since).map((m) => m.text);
+      const candidates = pickMemories([clean, settings.context, ...recent].join(" "), await listMemories());
       if (settings.askMemory && candidates.length) {
         setPhase({ kind: "consent", draft: clean, candidates, selected: new Set(candidates.map((m) => m.id)) });
       } else {
         run(clean, candidates);
       }
     },
-    [run, settings.askMemory],
+    [run, settings.askMemory, settings.context],
   );
 
   // Bỏ một ghi chú khỏi câu trả lời hiện tại rồi viết lại.
@@ -133,7 +138,8 @@ export function useAssistant() {
       const msg = await addMessage("me", clean, draft);
       if (!settings.autoMemory || !apiKey) return;
       try {
-        const items = await extractMemories({ apiKey }, msg.text, msg.role);
+        // Chạy nền, không ai chờ → không cần gửi dự phòng, đỡ tốn token.
+        const items = await extractMemories({ apiKey, hedgeDelaysMs: [] }, msg.text, msg.role);
         if (!items.length) return;
         await addMemories(items, msg.id);
         setToast(t("remembered", { text: items.map((m) => m.text).join("; ") }));

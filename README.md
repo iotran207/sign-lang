@@ -1,4 +1,4 @@
-# ✋ Signa — ứng dụng điện thoại dịch ngôn ngữ ký hiệu tay
+# ✋ HandSpeak — ứng dụng điện thoại dịch ngôn ngữ ký hiệu tay
 
 App Android/iOS (Expo, chạy bằng **Expo Go**) nhận diện ký hiệu tay bằng camera, có **Studio** để người dùng tự dạy ký hiệu riêng và **trợ thủ AI** (DeepSeek) viết lại câu cho mượt, dựa trên các ghi chú AI tự tóm tắt từ những gì người dùng đã nói.
 
@@ -9,7 +9,7 @@ Phần nhận diện và huấn luyện chạy **ngay trên điện thoại** (k
 ```
 Camera → MediaPipe Hand Landmarker (WASM trong WebView) → 21 điểm (x, y, z)
        → chuẩn hoá 63 số (features.ts) → MLP (classifier.ts) → ký hiệu + độ tin cậy
-       → giữ yên 0,6 giây → chốt chữ (hạ tay để cách từ) → "AI nói giúp" viết thành câu → đọc to
+       → giữ yên 0,45 giây → chốt chữ (hạ tay để cách từ) → "Hoàn thiện câu": AI viết thành câu → đọc to
 ```
 
 - `mobile/src/vision/` — WebView chạy MediaPipe (Expo Go không cho thêm module native), gửi landmark về React Native.
@@ -22,12 +22,16 @@ Camera → MediaPipe Hand Landmarker (WASM trong WebView) → 21 điểm (x, y, 
 
 | Tab | Chức năng |
 | --- | --- |
-| **Camera** | Chỉ cần đánh vần vài từ khoá (hạ tay để cách từ, giữ nút xoá để xoá hết) rồi bấm **AI nói giúp**: AI tự dùng hội thoại gần đây và ghi chú cũ liên quan (vd "2 ngày trước bị tai nạn") để viết thành câu mượt, bằng ngôn ngữ chọn trong Cài đặt. Câu trả lời ghi rõ dựa trên ghi chú nào; chạm vào ghi chú để bỏ nó ra và viết lại. Ghi chú bị chặn không bao giờ được gửi; muốn được hỏi trước mỗi lần thì bật "Hỏi trước khi AI dùng ghi chú cũ" trong Cài đặt. Bấm "Đọc to" để đọc; AI tự tóm tắt điều đáng nhớ vào Ghi chú. |
+| **Camera** | Chỉ cần đánh vần vài từ khoá (hạ tay để cách từ, vuốt tay ngang để xoá một ký tự, giữ nút xoá để xoá hết) rồi bấm **Hoàn thiện câu** hoặc vỗ tay 2 lần: AI tự dùng hội thoại gần đây và ghi chú cũ liên quan (vd "2 ngày trước bị tai nạn") để viết thành câu mượt, bằng ngôn ngữ chọn trong Cài đặt. Câu trả lời ghi rõ dựa trên ghi chú nào; chạm vào ghi chú để bỏ nó ra và viết lại. Ghi chú bị chặn không bao giờ được gửi; muốn được hỏi trước mỗi lần thì bật "Hỏi trước khi AI dùng ghi chú cũ" trong Cài đặt. Bấm "Đọc to" để đọc; AI tự tóm tắt điều đáng nhớ vào Ghi chú. |
 | **Ghi chú** | Các thông tin AI đã tóm tắt, chia theo nhóm (sức khoẻ, sự kiện, người…). Chỉ để xem; nhấn giữ để chặn hoặc xoá. |
 | **Studio** | 1) Tạo ký hiệu riêng (chữ, từ hoặc cả câu) và ghi mẫu bằng camera; thêm mẫu tay của bạn cho chữ A–Z. 2) Huấn luyện ngay trên máy, xem biểu đồ loss/độ chính xác. 3) Thử trực tiếp, chọn model đang dùng, xuất/nhập model. |
 | **Cài đặt** | Ngôn ngữ giao diện, ngôn ngữ AI trả lời, bật/tắt tự ghi nhớ, xoá dữ liệu. |
 
 ## Chạy app
+
+**Cách nhanh nhất (Windows):** bấm đúp `start-handspeak.cmd` ở thư mục gốc. Script tự cài Node.js (qua winget) nếu thiếu, hỏi DeepSeek API key (bỏ trống thì tắt AI), cài thư viện, rồi chạy Expo và in mã QR. Chọn `1` nếu điện thoại cùng Wi‑Fi, `2` (tunnel) nếu khác mạng. Mở **Expo Go** và quét mã là xong.
+
+Chạy tay:
 
 ```bash
 cd mobile

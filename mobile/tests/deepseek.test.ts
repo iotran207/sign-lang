@@ -37,7 +37,7 @@ test("prompt chỉ chứa trí nhớ được phép, có ngày hôm nay và câu
   const user = msgs[1].content;
   expect(user).toContain("2026-10-07");
   expect(user).toContain('"DAU XUONG"');
-  expect(user).toContain("[id 7] (2026-10-05) Bị tai nạn xe máy");
+  expect(user).toContain("[id 7] (xảy ra 2026-10-05) Bị tai nạn xe máy");
   expect(user).toContain("Người dùng: Hôm qua tôi bị ngã");
   const empty = buildSmoothMessages({ draft: "x", recent: [], memories: [], language: "Tiếng Việt" });
   expect(empty[1].content).not.toContain("Ghi chú về người dùng");
@@ -57,6 +57,15 @@ test("smoothSentence gửi đúng request và lọc id lạ", async () => {
   expect(body.thinking).toEqual({ type: "disabled" });
 });
 
+test("AI kết luận không cần ghi chú thì không gắn ghi chú đã dùng", async () => {
+  const { fn } = fakeFetch('{"needs_memory":false,"used_memory_ids":[7],"sentence":"Xin chào."}');
+  const out = await smoothSentence(
+    { apiKey: "k", fetchFn: fn },
+    { draft: "xin chao", recent: [], memories: [accident], language: "Tiếng Việt" },
+  );
+  expect(out).toEqual({ sentence: "Xin chào.", usedMemoryIds: [] });
+});
+
 test("thiếu key / key sai báo lỗi rõ ràng", async () => {
   const input = { draft: "a", recent: [], memories: [], language: "vi" };
   await expect(smoothSentence({ apiKey: "" }, input)).rejects.toThrow("missingKey");
@@ -73,6 +82,66 @@ test("trích xuất trí nhớ chuẩn hoá dữ liệu model trả về", async
     { text: "Bị tai nạn xe máy", category: "health", eventDate: "2026-10-05", tags: ["tai nạn", "xương"] },
     { text: "Có con mèo", category: "other", eventDate: null, tags: [] },
   ]);
+});
+
+// fetch giả: mỗi lần gọi trả lời sau delays[i] ms (lần thứ i), tôn trọng AbortSignal.
+function slowFetch(delays: number[], status: number[] = []) {
+  const calls: { aborted: boolean }[] = [];
+  const fn = (_url: string, init: any) => {
+    const i = calls.length;
+    const call = { aborted: false };
+    calls.push(call);
+    return new Promise<any>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const s = status[i] ?? 200;
+        resolve({
+          ok: s === 200,
+          status: s,
+          json: async () => ({ choices: [{ message: { content: `{"sentence":"lần ${i}"}` } }] }),
+          text: async () => "error",
+        });
+      }, delays[i] ?? 0);
+      init.signal?.addEventListener("abort", () => {
+        call.aborted = true;
+        clearTimeout(timer);
+        reject(new Error("Fetch request has been canceled"));
+      });
+    });
+  };
+  return { fn, calls };
+}
+
+const input = { draft: "a", recent: [], memories: [], language: "vi" };
+
+test("request đầu kẹt hàng đợi → bản dự phòng về trước, các bản khác bị huỷ", async () => {
+  const { fn, calls } = slowFetch([500, 10, 10]);
+  const out = await smoothSentence({ apiKey: "k", fetchFn: fn, hedgeDelaysMs: [20, 300] }, input);
+  expect(out.sentence).toBe("lần 1");
+  expect(calls.length).toBe(2);
+  expect(calls[0].aborted).toBe(true);
+});
+
+test("request nhanh thì không gửi dự phòng", async () => {
+  const { fn, calls } = slowFetch([5]);
+  const out = await smoothSentence({ apiKey: "k", fetchFn: fn, hedgeDelaysMs: [50] }, input);
+  expect(out.sentence).toBe("lần 0");
+  await new Promise((r) => setTimeout(r, 80));
+  expect(calls.length).toBe(1);
+});
+
+test("lỗi 5xx thì gửi ngay bản kế tiếp; key sai thì dừng luôn", async () => {
+  const flaky = slowFetch([5, 5], [503, 200]);
+  const out = await smoothSentence({ apiKey: "k", fetchFn: flaky.fn, hedgeDelaysMs: [5_000] }, input);
+  expect(out.sentence).toBe("lần 1");
+  const bad = slowFetch([5, 5], [401, 200]);
+  await expect(smoothSentence({ apiKey: "k", fetchFn: bad.fn, hedgeDelaysMs: [5_000] }, input)).rejects.toThrow("badKey");
+  expect(bad.calls.length).toBe(1);
+});
+
+test("quá thời gian báo timeout (kể cả khi fetch báo huỷ bằng lỗi lạ)", async () => {
+  const { fn, calls } = slowFetch([1_000, 1_000]);
+  await expect(smoothSentence({ apiKey: "k", fetchFn: fn, hedgeDelaysMs: [10], timeoutMs: 50 }, input)).rejects.toThrow("timeout");
+  expect(calls.every((c) => c.aborted)).toBe(true);
 });
 
 test("parseJSON bóc khối code", () => {

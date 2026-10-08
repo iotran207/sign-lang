@@ -25,6 +25,7 @@ import {
   type Sign,
 } from "../db";
 import { SignClassifier, type ModelJson } from "../lib/classifier";
+import { FEATURE_VERSION } from "../lib/features";
 import { MAX_SIGN_TEXT, makeSignLabel } from "../lib/hold";
 import { t } from "../lib/i18n";
 import { DEFAULT_TRAIN_OPTIONS, trainModel, type EpochStats, type TrainResult } from "../lib/trainer";
@@ -99,6 +100,21 @@ function DataTab({ signs, counts, refresh }: { signs: Sign[]; counts: Record<str
     setRecording({ label, display, custom: true });
   }
 
+  // Xuất toàn bộ mẫu của người dùng ra JSON để train trên máy tính (mobile/scripts/train-export.mjs),
+  // rồi nạp model lại bằng "Nhập model".
+  async function exportSamples() {
+    const rows = await allSamples();
+    if (!rows.length) {
+      Alert.alert(t("exportSamples"), t("noSamples"));
+      return;
+    }
+    const samples: Record<string, number[][]> = {};
+    for (const r of rows) (samples[r.label] ??= []).push(r.features);
+    const file = new File(Paths.cache, `handspeak-samples-${Date.now()}.json`);
+    file.write(JSON.stringify({ format: "handspeak-samples", feature_version: FEATURE_VERSION, signs, samples }));
+    await Sharing.shareAsync(file.uri, { mimeType: "application/json" });
+  }
+
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
       <View style={styles.sectionRow}>
@@ -125,6 +141,9 @@ function DataTab({ signs, counts, refresh }: { signs: Sign[]; counts: Record<str
           </Pressable>
         );
       })}
+      {Object.keys(counts).length > 0 && (
+        <Button compact kind="secondary" label={t("exportSamples")} icon="send" onPress={exportSamples} />
+      )}
 
       <SectionTitle>{t("baseLetters")}</SectionTitle>
       <View style={styles.grid}>
@@ -482,7 +501,7 @@ function TestTab() {
   async function exportModel(m: SavedModel) {
     const json = await getModel(m.id);
     if (!json) return;
-    const file = new File(Paths.cache, `signa-model-${m.id}.json`);
+    const file = new File(Paths.cache, `handspeak-model-${m.id}.json`);
     file.write(JSON.stringify(json));
     await Sharing.shareAsync(file.uri, { mimeType: "application/json" });
   }

@@ -13,6 +13,8 @@ export type Settings = {
   aiLang: string; // AI viết câu bằng ngôn ngữ nào
   autoMemory: boolean;
   askMemory: boolean; // hỏi trước khi gửi ghi chú cũ cho AI (mặc định: AI tự dùng)
+  clapToComplete: boolean; // vỗ tay 2 lần = bấm "Hoàn thiện câu"
+  context: string; // ngữ cảnh hiện tại người dùng tự nhập (vd "bệnh viện, khám bệnh"), rỗng = không có
 };
 
 type Ctx = {
@@ -32,6 +34,8 @@ function load(): Settings {
     aiLang: valid(kvGet("aiLang")) ?? (valid(uiLang) ?? "vi"),
     autoMemory: kvGet("autoMemory") !== "0",
     askMemory: kvGet("askMemory") === "1",
+    clapToComplete: kvGet("clapToComplete") !== "0",
+    context: kvGet("context") ?? "",
   };
 }
 

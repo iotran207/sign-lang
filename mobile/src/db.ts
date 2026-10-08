@@ -4,7 +4,7 @@ import type { ExtractedMemory } from "./ai/deepseek";
 import type { ModelJson } from "./lib/classifier";
 import type { Memory } from "./memory/retrieve";
 
-const db = SQLite.openDatabaseSync("signa.db");
+const db = SQLite.openDatabaseSync("signa.db"); // giữ tên file cũ (trước khi đổi tên app thành HandSpeak) để không mất dữ liệu
 
 db.execSync(`
   PRAGMA journal_mode = WAL;
