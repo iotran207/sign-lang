@@ -35,7 +35,8 @@ export function HandCamera({ active, facing, onFeatures, onClap, style }: Props)
   const [permission, requestPermission] = useCameraPermissions();
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const webview = useRef<WebView>(null);
+  // shortcut: react-native-webview 14.0.1 mặc định P = undefined làm props thành never; bỏ <object> khi thư viện sửa kiểu.
+  const webview = useRef<WebView<object>>(null);
   const onFeaturesRef = useRef(onFeatures);
   onFeaturesRef.current = onFeatures;
   const onClapRef = useRef(onClap);
@@ -121,7 +122,7 @@ export function HandCamera({ active, facing, onFeatures, onClap, style }: Props)
   return (
     <View style={[styles.box, style]}>
       {permission?.granted && (
-        <WebView
+        <WebView<object>
           ref={webview}
           source={{ html: TRACKER_HTML, baseUrl: "https://localhost/" }}
           originWhitelist={["*"]}
