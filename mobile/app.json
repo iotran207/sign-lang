@@ -35,7 +35,8 @@
           "cameraPermission": "HandSpeak dùng camera để nhận diện ký hiệu tay ngay trên máy.",
           "microphonePermission": "HandSpeak dùng micro để nghe tiếng vỗ tay 2 lần (không ghi âm)."
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "backgroundColor": "#000000"
   }
