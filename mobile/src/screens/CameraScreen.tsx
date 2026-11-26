@@ -7,7 +7,7 @@ import { useAssistant } from "../ai/useAssistant";
 import { ConsentModal } from "../components/ConsentModal";
 import { Icon } from "../components/Icon";
 import { Button, HoldChip, IconButton } from "../components/ui";
-import { SwipeDetector, WordGapTracker, appendSign, endWord } from "../lib/hold";
+import { WordGapTracker, appendSign, endWord } from "../lib/hold";
 import { t } from "../lib/i18n";
 import { useModel } from "../state/models";
 import { useSettings } from "../state/settings";
@@ -28,22 +28,9 @@ export function CameraScreen() {
   const { pred, progress, onFeatures } = useSignRecognizer(classifier, (display) => setText((prev) => appendSign(prev, display)));
 
   const gap = useRef(new WordGapTracker());
-  const swipe = useRef(new SwipeDetector());
-  const [deletedFlash, setDeletedFlash] = useState(false);
-  const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const handleFeatures = useCallback(
     (features: Float64Array | null, info: FrameInfo) => {
       const now = Date.now();
-      // Vuốt tay sang trái = xoá một ký tự; tay ra khỏi khung ngay sau đó không tính là hạ tay để cách từ.
-      const swiped = swipe.current.update(info.wrist, now);
-      if (swiped) {
-        if (__DEV__) console.log("Vuốt xoá:", swiped);
-        setText(dropLastChar);
-        gap.current.skipNext(now);
-        setDeletedFlash(true);
-        clearTimeout(flashTimer.current);
-        flashTimer.current = setTimeout(() => setDeletedFlash(false), 800);
-      }
       if (gap.current.update(features !== null, now)) setText(endWord);
       onFeatures(features, info);
     },
@@ -149,12 +136,6 @@ export function CameraScreen() {
       </Modal>
 
       <View style={styles.bottomStack}>
-        {deletedFlash && (
-          <View style={[styles.toast, styles.deletedToast]}>
-            <Icon name="back" size={16} color={colors.accent} />
-            <Text style={styles.toastText}>{t("swipeDeleted")}</Text>
-          </View>
-        )}
         {ai.toast && (
           <View style={styles.toast}>
             <Icon name="brain" size={16} color={colors.accent} />
@@ -269,7 +250,6 @@ const styles = StyleSheet.create({
   chip: { position: "absolute", right: 16 },
   bottomStack: { position: "absolute", left: 12, right: 12, bottom: 16, gap: 10 },
   toast: { flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: radius.md, backgroundColor: colors.glassStrong },
-  deletedToast: { alignSelf: "center", paddingHorizontal: 14 },
   toastText: { color: colors.text, fontSize: 13, flex: 1 },
   card: {
     padding: 16,

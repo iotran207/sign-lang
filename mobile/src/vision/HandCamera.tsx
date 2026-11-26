@@ -11,8 +11,7 @@ import { TRACKER_HTML } from "./trackerHtml";
 
 export type Facing = "user" | "environment";
 
-// wrist: vị trí cổ tay trên màn hình (0..1), đã lật theo hình gương của camera trước — dùng cho cử chỉ vuốt.
-export type FrameInfo = { detectMs: number; wrist: { x: number; y: number } | null };
+export type FrameInfo = { detectMs: number };
 
 type Props = {
   active: boolean;
@@ -65,7 +64,7 @@ export function HandCamera({ active, facing, onFeatures, onClap, style }: Props)
     webview.current?.injectJavaScript(
       `window.handspeak && (window.handspeak.setFacing(${JSON.stringify(facing)}), window.handspeak.setActive(${active})); true;`,
     );
-    if (!active) onFeaturesRef.current(null, { detectMs: 0, wrist: null });
+    if (!active) onFeaturesRef.current(null, { detectMs: 0 });
   }, [ready, active, facing]);
 
   function onMessage(e: WebViewMessageEvent) {
@@ -104,8 +103,7 @@ export function HandCamera({ active, facing, onFeatures, onClap, style }: Props)
           features = null;
         }
       }
-      const wrist = features && msg.lm ? { x: facing === "user" ? 1 - msg.lm[0][0] : msg.lm[0][0], y: msg.lm[0][1] } : null;
-      onFeaturesRef.current(features, { detectMs: msg.ms, wrist });
+      onFeaturesRef.current(features, { detectMs: msg.ms });
     }
   }
 

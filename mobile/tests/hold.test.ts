@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { HoldTracker, PredictionSmoother, SwipeDetector, WordGapTracker, appendSign, endWord, makeSignLabel } from "../src/lib/hold";
+import { HoldTracker, PredictionSmoother, WordGapTracker, appendSign, endWord, makeSignLabel } from "../src/lib/hold";
 
 test("chỉ chốt sau khi giữ đủ lâu, mỗi lần giữ một lần", () => {
   const h = new HoldTracker(600, 0.8);
@@ -85,36 +85,4 @@ test("endWord chỉ thêm một dấu cách", () => {
   expect(endWord("")).toBe("");
   expect(endWord("DAU")).toBe("DAU ");
   expect(endWord("DAU ")).toBe("DAU ");
-});
-
-test("vuốt ngang nhanh (cả hai chiều) thì xoá đúng một lần; đi chậm hay đi dọc thì không", () => {
-  const s = new SwipeDetector(0.25, 600, 700);
-  const run = (from: number, to: number, ms: number, t0: number, dy = 0, dropEvery = 0) => {
-    const fired: string[] = [];
-    let i = 0;
-    for (let t = 0; t <= ms; t += 33, i++) {
-      const k = t / ms;
-      // dropEvery: giả lập MediaPipe mất tay vài khung hình khi vẩy nhanh
-      const point = dropEvery && i % dropEvery !== 0 ? null : { x: from + (to - from) * k, y: 0.5 + dy * k };
-      const r = s.update(point, t0 + t);
-      if (r) fired.push(r);
-    }
-    return fired;
-  };
-  expect(run(0.8, 0.3, 300, 0)).toEqual(["left"]);
-  expect(run(0.2, 0.8, 300, 1000)).toEqual(["right"]);
-  expect(run(0.2, 0.8, 300, 2000, 0, 3)).toEqual(["right"]); // mất tay 2/3 số khung hình vẫn nhận
-  expect(run(0.8, 0.3, 2000, 3000)).toEqual([]); // đưa tay chậm
-  expect(run(0.6, 0.3, 300, 6000, 0.5)).toEqual([]); // chủ yếu đi dọc
-});
-
-test("vừa vuốt xoá xong tay ra khỏi khung thì không chèn dấu cách", () => {
-  const g = new WordGapTracker(900);
-  g.update(true, 0);
-  g.skipNext(100);
-  g.update(true, 200);
-  expect(g.update(false, 1200)).toBe(false);
-  // lần hạ tay sau đó vẫn tách từ bình thường
-  g.update(true, 3000);
-  expect(g.update(false, 4000)).toBe(true);
 });

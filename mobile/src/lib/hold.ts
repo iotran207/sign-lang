@@ -38,47 +38,6 @@ export class PredictionSmoother {
   }
 }
 
-// Vuốt tay nhanh từ phải sang trái (theo hình người dùng thấy trên màn hình) = xoá một ký tự.
-// x, y: vị trí cổ tay trên màn hình, 0..1 theo chiều rộng/cao khung hình (đã tính lật gương camera trước).
-// Phải đi đủ xa (SWIPE_MIN_DIST bề ngang) trong thời gian ngắn và chủ yếu theo chiều ngang,
-// để đưa tay vào khung chậm rãi hay đổi chữ không bị nhầm thành vuốt.
-// Nhận cả hai chiều (trái→phải và phải→trái) vì mỗi người hình dung "vuốt" một kiểu.
-// Vẩy nhanh thì hình nhoè, MediaPipe hay mất tay vài khung hình — chỉ bỏ điểm theo thời gian,
-// không xoá quãng đường đã đi khi mất tay thoáng qua.
-export const SWIPE_MIN_DIST = 0.25;
-export const SWIPE_MAX_MS = 600;
-export const SWIPE_COOLDOWN_MS = 700;
-
-export type SwipeDirection = "left" | "right";
-
-export class SwipeDetector {
-  private points: { x: number; y: number; t: number }[] = [];
-  private lastFire = -Infinity;
-
-  constructor(
-    private minDist = SWIPE_MIN_DIST,
-    private maxMs = SWIPE_MAX_MS,
-    private cooldownMs = SWIPE_COOLDOWN_MS,
-  ) {}
-
-  // Trả về chiều vuốt đúng một lần cho mỗi cú vuốt ngang, còn lại null.
-  update(point: { x: number; y: number } | null, now: number): SwipeDirection | null {
-    while (this.points.length && now - this.points[0].t > this.maxMs) this.points.shift();
-    if (!point) return null;
-    this.points.push({ ...point, t: now });
-    if (now - this.lastFire < this.cooldownMs) return null;
-    for (const p of this.points) {
-      const dx = point.x - p.x;
-      if (Math.abs(dx) >= this.minDist && Math.abs(point.y - p.y) <= Math.abs(dx) * 0.6) {
-        this.lastFire = now;
-        this.points = [];
-        return dx < 0 ? "left" : "right";
-      }
-    }
-    return null;
-  }
-}
-
 // Chỉ chốt ký hiệu khi nó được giữ ổn định đủ lâu với độ tin cậy cao.
 // Mỗi lần giữ chỉ chốt một lần; muốn gõ chữ lặp (LL) thì hạ tay rồi giơ lại.
 // Lệch nhãn/mất tay thoáng qua (< GRACE_MS) không làm mất tiến độ đang giữ.
@@ -161,13 +120,6 @@ export class WordGapTracker {
 
   constructor(private gapMs = WORD_GAP_MS) {}
 
-  private skipUntil = 0;
-
-  // Vừa vuốt xoá xong thì tay thường ra khỏi khung — đừng coi đó là hạ tay để chèn dấu cách.
-  skipNext(now: number, forMs = 1500) {
-    this.skipUntil = now + forMs;
-  }
-
   // Trả về true đúng một lần khi tay biến mất đủ lâu kể từ lần cuối nhìn thấy.
   update(handVisible: boolean, now: number): boolean {
     if (handVisible) {
@@ -177,7 +129,7 @@ export class WordGapTracker {
     }
     if (this.fired || now - this.lastSeen < this.gapMs) return false;
     this.fired = true;
-    return this.lastSeen >= this.skipUntil;
+    return true;
   }
 }
 
