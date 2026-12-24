@@ -38,6 +38,7 @@ export function useAssistant() {
   const [toast, setToast] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const speakCount = useRef(0);
+  const runCount = useRef(0);
   const language = findLanguage(settings.aiLang);
 
   useEffect(() => {
@@ -48,11 +49,13 @@ export function useAssistant() {
 
   const run = useCallback(
     async (draft: string, allowed: Memory[]) => {
+      const id = ++runCount.current;
       setPhase({ kind: "loading", draft });
       try {
         const since = Date.now() - RECENT_WINDOW_MS;
         const recent = (await listMessages(RECENT_FOR_AI)).filter((m) => m.createdAt >= since);
         const result = await smoothSentence({ apiKey }, { draft, recent, memories: allowed, language: language.name, context: settings.context, interpreter: settings.interpreter });
+        if (id !== runCount.current) return; // đã bấm huỷ hoặc có câu mới
         setPhase({
           kind: "suggestion",
           draft,
@@ -61,6 +64,7 @@ export function useAssistant() {
           allowed,
         });
       } catch (err) {
+        if (id !== runCount.current) return;
         console.warn("AI lỗi:", err);
         setPhase({ kind: "error", draft, message: assistantErrorText(err), allowed });
       }
@@ -129,7 +133,10 @@ export function useAssistant() {
     if (phase.kind === "suggestion" || phase.kind === "error") run(phase.draft, phase.allowed);
   }, [phase, run]);
 
-  const cancel = useCallback(() => setPhase({ kind: "idle" }), []);
+  const cancel = useCallback(() => {
+    runCount.current++;
+    setPhase({ kind: "idle" });
+  }, []);
 
   // Đọc to, lưu câu vào lịch sử; AI tóm tắt thông tin đáng nhớ thành ghi chú (chạy nền).
   const speakAndSave = useCallback(

@@ -25,7 +25,8 @@ Run lint and typecheck before declaring any task done.
 
 ## Navigation
 
-- Dự án này KHÔNG dùng Expo Router: 4 tab (Camera, Ghi chú, Studio, Trợ lý) là state đơn giản trong `App.tsx`; màn hình nằm ở `src/screens/`.
+- Dự án này KHÔNG dùng Expo Router: 2 tab (Trò chuyện, Studio) là state đơn giản trong `App.tsx`; màn hình nằm ở `src/screens/`.
+- Màu lấy từ `useTheme()`/`themed()` trong `src/theme.ts` (có bảng sáng và tối), không viết màu cố định. Kính (`Glass`) chỉ cho điều khiển nổi; danh sách và hộp thoại dùng nền đặc.
 - Chạy bằng **Expo Go** — không thêm thư viện native ngoài bộ có sẵn của Expo Go. Camera + MediaPipe chạy trong `react-native-webview` (`src/vision/`).
 
 ## Building with EAS

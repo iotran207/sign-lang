@@ -83,7 +83,7 @@ export const TRACKER_HTML = `<!doctype html>
       const scale = Math.max(w, h) / 640;
       for (const lms of result.landmarks) {
         drawing.drawConnectors(lms, HandLandmarker.HAND_CONNECTIONS, { color: "rgba(255,255,255,0.85)", lineWidth: 2.5 * scale });
-        drawing.drawLandmarks(lms, { color: "#ffd60a", fillColor: "#ffd60a", lineWidth: 0, radius: 3.5 * scale });
+        drawing.drawLandmarks(lms, { color: "#0a84ff", fillColor: "#0a84ff", lineWidth: 0, radius: 3.5 * scale });
       }
       const lms = result.landmarks[0];
       post({

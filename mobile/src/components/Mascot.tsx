@@ -6,7 +6,7 @@ import { MASCOT_HTML } from "./mascotHtml";
 
 export type Mood = "idle" | "listening" | "thinking" | "speaking" | "happy";
 
-function useReducedMotion() {
+export function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setReduced);

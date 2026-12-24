@@ -3,10 +3,11 @@ import { useCameraPermissions, useMicrophonePermissions } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
+import { Backdrop } from "../components/Backdrop";
 import { ClapDetector } from "../lib/clap";
 import { normalizeLandmarks } from "../lib/features";
 import { t } from "../lib/i18n";
-import { colors, radius } from "../theme";
+import { ForceScheme, dark as colors, radius } from "../theme";
 import { TRACKER_HTML } from "./trackerHtml";
 
 export type Facing = "user" | "environment";
@@ -111,6 +112,9 @@ export function HandCamera({ active, facing, onFeatures, onClap, style }: Props)
   if (permission && !permission.granted) {
     return (
       <View style={[styles.box, style]}>
+        <ForceScheme value="dark">
+          <Backdrop />
+        </ForceScheme>
         <Text style={styles.note}>{t("cameraPermission")}</Text>
         <Pressable style={styles.button} onPress={requestPermission}>
           <Text style={styles.buttonText}>{t("grantPermission")}</Text>
@@ -141,6 +145,9 @@ export function HandCamera({ active, facing, onFeatures, onClap, style }: Props)
       )}
       {(!ready || error) && (
         <View style={styles.overlay} pointerEvents="none">
+          <ForceScheme value="dark">
+            <Backdrop />
+          </ForceScheme>
           {error ? (
             <Text style={[styles.note, { color: colors.danger }]}>
               {t(error.startsWith("camera") ? "cameraError" : "modelError")}
@@ -161,7 +168,7 @@ const styles = StyleSheet.create({
   box: { backgroundColor: "#000", overflow: "hidden", justifyContent: "center", alignItems: "center" },
   webview: { ...StyleSheet.absoluteFill, backgroundColor: "#000" },
   overlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: 10, padding: 24 },
-  note: { color: colors.muted, textAlign: "center", fontSize: 15 },
+  note: { color: colors.text, textAlign: "center", fontSize: 15 },
   button: { marginTop: 14, backgroundColor: colors.accent, borderRadius: radius.pill, paddingHorizontal: 20, paddingVertical: 10 },
   buttonText: { color: colors.accentText, fontWeight: "700" },
 });

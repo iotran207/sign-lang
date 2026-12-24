@@ -1,6 +1,6 @@
 // Bộ icon nét mảnh, cùng kiểu với bản web (vẽ bằng react-native-svg).
 import Svg, { Circle, Path, Rect } from "react-native-svg";
-import { colors } from "../theme";
+import { useTheme } from "../theme";
 
 const ICONS = {
   hand: (
@@ -59,6 +59,7 @@ const ICONS = {
   ),
   check: <Path d="m5 12 5 5 9-10" />,
   arrow: <Path d="M5 12h14m-5-5 5 5-5 5" />,
+  chevron: <Path d="m9 5 7 7-7 7" />,
   send: <Path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z" />,
   sparkle: <Path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" />,
   plus: <Path d="M12 5v14M5 12h14" />,
@@ -79,9 +80,10 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
-export function Icon({ name, size = 22, color = colors.text, strokeWidth = 1.8 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
+export function Icon({ name, size = 22, color, strokeWidth = 1.8 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
+  const c = useTheme();
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color ?? c.text} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
       {ICONS[name]}
     </Svg>
   );

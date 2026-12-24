@@ -1,5 +1,5 @@
 // Studio: người dùng tự dạy app ký hiệu riêng, kiểu "AI Studio" rút gọn — 3 bước trên một màn:
-// Dữ liệu (thu mẫu bằng camera) → Huấn luyện (train MLP ngay trên máy, xem biểu đồ) → Thử & dùng.
+// Dạy (thu mẫu bằng camera) → Học (train MLP ngay trên máy) → Thử (và chọn model đang dùng).
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -7,8 +7,11 @@ import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInpu
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Line, Polyline } from "react-native-svg";
 import baseSamplesJson from "../assets/base_samples.json";
+import { Backdrop } from "../components/Backdrop";
+import { Glass, GlassButton } from "../components/Glass";
 import { Icon } from "../components/Icon";
-import { Button, Card, HoldChip, IconButton, SectionTitle, Segmented } from "../components/ui";
+import { useBottomSpace } from "../components/TabBar";
+import { Button, Card, Dialog, HoldChip, IconButton, SectionTitle, Segmented } from "../components/ui";
 import {
   addSamples,
   addSign,
@@ -30,7 +33,7 @@ import { MAX_SIGN_TEXT, makeSignLabel } from "../lib/hold";
 import { t } from "../lib/i18n";
 import { DEFAULT_TRAIN_OPTIONS, trainModel, type EpochStats, type TrainResult } from "../lib/trainer";
 import { useModel } from "../state/models";
-import { colors, radius } from "../theme";
+import { ForceScheme, radius, themed, useTheme } from "../theme";
 import { HandCamera, type Facing } from "../vision/HandCamera";
 import { useSignRecognizer } from "../vision/useSignRecognizer";
 
@@ -42,6 +45,7 @@ const RECORD_INTERVAL_MS = 100; // ~10 mẫu/giây khi giữ nút ghi
 type Tab = "data" | "train" | "test";
 
 export function StudioScreen() {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>("data");
   const [signs, setSigns] = useState<Sign[]>([]);
@@ -59,15 +63,16 @@ export function StudioScreen() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
+      <Backdrop />
       <View style={styles.header}>
         <Text style={styles.title}>Studio</Text>
         <Segmented
           value={tab}
           onChange={setTab}
           options={[
-            { value: "data", label: `1 · ${t("studioData")}` },
-            { value: "train", label: `2 · ${t("studioTrain")}` },
-            { value: "test", label: `3 · ${t("studioTest")}` },
+            { value: "data", label: `1. ${t("studioData")}` },
+            { value: "train", label: `2. ${t("studioTrain")}` },
+            { value: "test", label: `3. ${t("studioTest")}` },
           ]}
         />
       </View>
@@ -81,6 +86,9 @@ export function StudioScreen() {
 // ---------------- 1. Dữ liệu ----------------
 
 function DataTab({ signs, counts, refresh }: { signs: Sign[]; counts: Record<string, number>; refresh: () => Promise<void> }) {
+  const styles = useStyles();
+  const c = useTheme();
+  const bottomSpace = useBottomSpace();
   const [creating, setCreating] = useState(false);
   const [newText, setNewText] = useState("");
   const [recording, setRecording] = useState<{ label: string; display: string; custom: boolean } | null>(null);
@@ -111,12 +119,12 @@ function DataTab({ signs, counts, refresh }: { signs: Sign[]; counts: Record<str
     const samples: Record<string, number[][]> = {};
     for (const r of rows) (samples[r.label] ??= []).push(r.features);
     const file = new File(Paths.cache, `handspeak-samples-${Date.now()}.json`);
-    file.write(JSON.stringify({ format: "handspeak-samples", feature_version: FEATURE_VERSION, signs, samples }));
+    await file.write(JSON.stringify({ format: "handspeak-samples", feature_version: FEATURE_VERSION, signs, samples }));
     await Sharing.shareAsync(file.uri, { mimeType: "application/json" });
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.scroll}>
+    <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomSpace + 16 }]}>
       <View style={styles.sectionRow}>
         <SectionTitle>{t("mySigns")}</SectionTitle>
         <Button compact label={t("newSign")} icon="plus" onPress={() => setCreating(true)} />
@@ -128,67 +136,62 @@ function DataTab({ signs, counts, refresh }: { signs: Sign[]; counts: Record<str
           <Pressable key={s.label} onPress={() => setRecording({ label: s.label, display: s.display, custom: true })}>
             <Card style={styles.signRow}>
               <View style={styles.signBadge}>
-                <Icon name="hand" size={20} color={colors.accent} />
+                <Icon name="hand" size={21} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.signName} numberOfLines={3}>
                   {s.display}
                 </Text>
-                <Text style={[styles.muted, n < MIN_SAMPLES && { color: colors.danger }]}>{t("sampleCount", { n })}</Text>
+                <Text style={[styles.muted, n < MIN_SAMPLES && { color: c.danger }]}>{t("sampleCount", { n })}</Text>
               </View>
-              <Icon name="arrow" size={18} color={colors.muted} />
+              <Icon name="chevron" size={18} color={c.muted} />
             </Card>
           </Pressable>
         );
       })}
       {Object.keys(counts).length > 0 && (
-        <Button compact kind="secondary" label={t("exportSamples")} icon="send" onPress={exportSamples} />
+        <Button compact kind="secondary" label={t("exportSamples")} icon="send" onPress={exportSamples} style={{ alignSelf: "flex-start", marginTop: 4 }} />
       )}
 
       <SectionTitle>{t("baseLetters")}</SectionTitle>
       <View style={styles.grid}>
         {BASE_LETTERS.map((l) => (
-          <Pressable key={l} style={styles.tile} onPress={() => setRecording({ label: l, display: l, custom: false })}>
+          <Pressable key={l} style={styles.tile} accessibilityRole="button" onPress={() => setRecording({ label: l, display: l, custom: false })}>
             <Text style={styles.tileLetter}>{l}</Text>
             {(counts[l] ?? 0) > 0 && <Text style={styles.tileCount}>+{counts[l]}</Text>}
           </Pressable>
         ))}
       </View>
 
-      <Modal visible={creating} transparent animationType="fade" onRequestClose={() => setCreating(false)}>
-        <View style={styles.backdrop}>
-          <View style={styles.dialog}>
-            <Text style={styles.dialogTitle}>{t("newSign")}</Text>
-            <Text style={styles.muted}>{t("signText")}</Text>
-            <TextInput
-              autoFocus
-              value={newText}
-              onChangeText={setNewText}
-              placeholder={t("signTextPlaceholder")}
-              placeholderTextColor={colors.muted}
-              style={[styles.textInput, { minHeight: 80, textAlignVertical: "top" }]}
-              multiline
-              maxLength={MAX_SIGN_TEXT}
-            />
-            <Text style={[styles.muted, { alignSelf: "flex-end", fontSize: 12 }]}>
-              {newText.length}/{MAX_SIGN_TEXT}
-            </Text>
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <Button kind="secondary" label={t("cancel")} onPress={() => setCreating(false)} style={{ flex: 1 }} />
-              <Button label={t("create")} onPress={create} disabled={!newText.trim()} style={{ flex: 1 }} />
-            </View>
-          </View>
+      <Dialog visible={creating} title={t("newSign")} onClose={() => setCreating(false)}>
+        <Text style={styles.muted}>{t("signText")}</Text>
+        <TextInput
+          autoFocus
+          value={newText}
+          onChangeText={setNewText}
+          placeholder={t("signTextPlaceholder")}
+          placeholderTextColor={c.muted}
+          accessibilityLabel={t("signText")}
+          style={styles.textInput}
+          multiline
+          maxLength={MAX_SIGN_TEXT}
+        />
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <Button kind="secondary" label={t("cancel")} onPress={() => setCreating(false)} style={{ flex: 1 }} />
+          <Button label={t("create")} onPress={create} disabled={!newText.trim()} style={{ flex: 1 }} />
         </View>
-      </Modal>
+      </Dialog>
 
       {recording && (
-        <Recorder
-          {...recording}
-          mine={counts[recording.label] ?? 0}
-          base={BASE_SAMPLES[recording.label]?.length ?? 0}
-          onChanged={refresh}
-          onClose={() => setRecording(null)}
-        />
+        <ForceScheme value="dark">
+          <Recorder
+            {...recording}
+            mine={counts[recording.label] ?? 0}
+            base={BASE_SAMPLES[recording.label]?.length ?? 0}
+            onChanged={refresh}
+            onClose={() => setRecording(null)}
+          />
+        </ForceScheme>
       )}
     </ScrollView>
   );
@@ -211,6 +214,7 @@ function Recorder({
   onChanged: () => Promise<void>;
   onClose: () => void;
 }) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const [isRecording, setIsRecording] = useState(false);
   const [pending, setPending] = useState(0);
@@ -252,18 +256,22 @@ function Recorder({
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <View style={styles.recorder}>
         <HandCamera active facing={facing} onFeatures={onFeatures} style={StyleSheet.absoluteFill} />
-        <View style={[styles.recorderTop, { paddingTop: insets.top + 8 }]}>
-          <IconButton icon="close" label={t("done")} onPress={onClose} color={colors.text} />
-          <View style={{ flex: 1, alignItems: "center" }}>
+        <View style={[styles.recorderTop, { top: insets.top + 8 }]}>
+          <GlassButton label={t("done")} onPress={onClose}>
+            <Icon name="close" size={20} />
+          </GlassButton>
+          <Glass style={styles.recorderTitleBox}>
             <Text style={styles.recorderTitle} numberOfLines={2} adjustsFontSizeToFit>
               {display}
             </Text>
             <Text style={styles.recorderSub}>{custom ? t("sampleCount", { n: total }) : t("baseAndMine", { base, mine: total })}</Text>
-          </View>
-          <IconButton icon="flip" label={t("flip")} onPress={() => setFacing((f) => (f === "user" ? "environment" : "user"))} color={colors.text} />
+          </Glass>
+          <GlassButton label={t("flip")} onPress={() => setFacing((f) => (f === "user" ? "environment" : "user"))}>
+            <Icon name="flip" size={20} />
+          </GlassButton>
         </View>
 
-        <View style={[styles.recorderBottom, { paddingBottom: insets.bottom + 16 }]}>
+        <Glass style={[styles.recorderBottom, { bottom: insets.bottom + 12 }]}>
           <Text style={styles.recordHint}>{handSeen ? t("recordHint") : t("noHandSeen")}</Text>
           <View style={styles.progressTrack}>
             <View style={[styles.progressFill, { width: `${Math.min(total / 50, 1) * 100}%` }]} />
@@ -275,27 +283,30 @@ function Recorder({
             }}
             onPressOut={stop}
             style={[styles.recordBtn, isRecording && styles.recordBtnOn]}
+            accessibilityRole="button"
             accessibilityLabel={t("holdToRecord")}
           >
             <View style={[styles.recordDot, isRecording && { borderRadius: 8, width: 30, height: 30 }]} />
           </Pressable>
           <Text style={styles.recordLabel}>{isRecording ? t("recording") : t("holdToRecord")}</Text>
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            {mine > 0 && (
-              <Button compact kind="danger" label={t("deleteMySamples")} onPress={() => confirm(async () => {
-                await deleteSamples(label);
-                await onChanged();
-              })} />
-            )}
-            {custom && (
-              <Button compact kind="danger" label={t("deleteSign")} icon="trash" onPress={() => confirm(async () => {
-                await deleteSign(label);
-                await onChanged();
-                onClose();
-              })} />
-            )}
-          </View>
-        </View>
+          {(mine > 0 || custom) && (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 10 }}>
+              {mine > 0 && (
+                <Button compact kind="danger" label={t("deleteMySamples")} onPress={() => confirm(async () => {
+                  await deleteSamples(label);
+                  await onChanged();
+                })} />
+              )}
+              {custom && (
+                <Button compact kind="danger" label={t("deleteSign")} onPress={() => confirm(async () => {
+                  await deleteSign(label);
+                  await onChanged();
+                  onClose();
+                })} />
+              )}
+            </View>
+          )}
+        </Glass>
       </View>
     </Modal>
   );
@@ -306,8 +317,12 @@ function Recorder({
 const EPOCH_CHOICES = [30, 60, 120];
 const LR_CHOICES = [0.001, 0.003, 0.01];
 const HIDDEN_CHOICES = [32, 64, 128];
+const ACCURACY_LINE = "#f0803c";
 
 function TrainTab({ signs, counts, onSaved }: { signs: Sign[]; counts: Record<string, number>; onSaved: () => void }) {
+  const styles = useStyles();
+  const c = useTheme();
+  const bottomSpace = useBottomSpace();
   const { setActive } = useModel();
   const [includeBase, setIncludeBase] = useState(true);
   const [advanced, setAdvanced] = useState(false);
@@ -377,49 +392,36 @@ function TrainTab({ signs, counts, onSaved }: { signs: Sign[]; counts: Record<st
 
   const last = history[history.length - 1];
   return (
-    <ScrollView contentContainerStyle={styles.scroll}>
-      <Card style={{ gap: 12 }}>
+    <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomSpace + 16 }]}>
+      <Card style={{ gap: 14 }}>
         <Text style={styles.summary}>{t("trainSummary", { signs: numSigns, samples: numSamples })}</Text>
         <View style={styles.switchRow}>
           <Text style={styles.label}>{t("includeBase")}</Text>
-          <Switch value={includeBase} onValueChange={setIncludeBase} trackColor={{ true: colors.accent }} thumbColor="#fff" />
+          <Switch value={includeBase} onValueChange={setIncludeBase} trackColor={{ true: c.accent }} accessibilityLabel={t("includeBase")} />
         </View>
-        <Pressable onPress={() => setAdvanced((a) => !a)} style={styles.switchRow}>
-          <Text style={styles.label}>{t("advanced")}</Text>
-          <Text style={styles.muted}>{advanced ? "▲" : "▼"}</Text>
-        </Pressable>
-        {advanced && (
-          <View style={{ gap: 10 }}>
-            <ChoiceRow label={t("epochs")} values={EPOCH_CHOICES} value={epochs} onChange={setEpochs} />
-            <ChoiceRow label={t("learningRate")} values={LR_CHOICES} value={lr} onChange={setLr} />
-            <ChoiceRow label={t("hiddenSize")} values={HIDDEN_CHOICES} value={hidden} onChange={setHidden} />
-          </View>
-        )}
         {running ? (
           <Button kind="secondary" label={t("stopTraining")} onPress={() => (stopRef.current = true)} />
         ) : (
-          <Button label={t("train")} icon="sparkle" onPress={train} />
+          <Button kind={result && !saved ? "secondary" : "primary"} label={t("train")} onPress={train} />
+        )}
+        {history.length > 0 && (
+          <View style={{ gap: 8 }}>
+            <View style={styles.switchRow}>
+              <Text style={styles.muted}>{t("trainingProgress", { epoch: last.epoch, total: epochs })}</Text>
+              <Text style={styles.muted}>
+                {t("accuracy")} {Math.round(last.valAcc * 100)}%
+              </Text>
+            </View>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${(last.epoch / epochs) * 100}%` }]} />
+            </View>
+          </View>
         )}
       </Card>
 
-      {history.length > 0 && (
-        <Card style={{ marginTop: 14, gap: 10 }}>
-          <View style={styles.switchRow}>
-            <Text style={styles.label}>{t("trainingProgress", { epoch: last.epoch, total: epochs })}</Text>
-            <Text style={styles.accuracy}>{Math.round(last.valAcc * 100)}%</Text>
-          </View>
-          <LossChart history={history} total={epochs} />
-          <View style={{ flexDirection: "row", gap: 16 }}>
-            <Legend color={colors.accent} label={`${t("loss")} (train)`} />
-            <Legend color={colors.good} label={`${t("loss")} (val)`} />
-            <Legend color="#60a5fa" label={t("accuracy")} />
-          </View>
-        </Card>
-      )}
-
       {result && (
         <Card style={{ marginTop: 14, gap: 10 }}>
-          <Text style={styles.label}>{t("accuracy")}</Text>
+          <Text style={styles.muted}>{t("accuracy")}</Text>
           <Text style={styles.bigNumber}>{(result.valAcc * 100).toFixed(1)}%</Text>
           {result.confusions.length > 0 && (
             <>
@@ -431,7 +433,36 @@ function TrainTab({ signs, counts, onSaved }: { signs: Sign[]; counts: Record<st
               ))}
             </>
           )}
-          <Button label={t("saveAndUse")} icon="check" onPress={saveAndUse} disabled={saved} />
+          <Button label={t("saveAndUse")} onPress={saveAndUse} disabled={saved} />
+        </Card>
+      )}
+
+      <Pressable
+        onPress={() => setAdvanced((a) => !a)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: advanced }}
+        style={[styles.switchRow, styles.advanced]}
+      >
+        <Text style={styles.label}>{t("advanced")}</Text>
+        <View style={{ transform: [{ rotate: advanced ? "-90deg" : "90deg" }] }}>
+          <Icon name="chevron" size={18} color={c.muted} />
+        </View>
+      </Pressable>
+      {advanced && (
+        <Card style={{ gap: 12 }}>
+          <ChoiceRow label={t("epochs")} values={EPOCH_CHOICES} value={epochs} onChange={setEpochs} />
+          <ChoiceRow label={t("learningRate")} values={LR_CHOICES} value={lr} onChange={setLr} />
+          <ChoiceRow label={t("hiddenSize")} values={HIDDEN_CHOICES} value={hidden} onChange={setHidden} />
+          {history.length > 0 && (
+            <>
+              <LossChart history={history} total={epochs} />
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
+                <Legend color={c.accent} label={`${t("loss")} (train)`} />
+                <Legend color={c.good} label={`${t("loss")} (val)`} />
+                <Legend color={ACCURACY_LINE} label={t("accuracy")} />
+              </View>
+            </>
+          )}
         </Card>
       )}
     </ScrollView>
@@ -439,13 +470,15 @@ function TrainTab({ signs, counts, onSaved }: { signs: Sign[]; counts: Record<st
 }
 
 function ChoiceRow({ label, values, value, onChange }: { label: string; values: number[]; value: number; onChange: (v: number) => void }) {
+  const styles = useStyles();
+  const c = useTheme();
   return (
     <View style={styles.switchRow}>
       <Text style={styles.muted}>{label}</Text>
       <View style={{ flexDirection: "row", gap: 6 }}>
         {values.map((v) => (
-          <Pressable key={v} onPress={() => onChange(v)} style={[styles.choice, v === value && styles.choiceOn]}>
-            <Text style={[styles.choiceText, v === value && { color: colors.accentText }]}>{v}</Text>
+          <Pressable key={v} onPress={() => onChange(v)} accessibilityRole="button" accessibilityState={{ selected: v === value }} style={[styles.choice, v === value && styles.choiceOn]}>
+            <Text style={[styles.choiceText, v === value && { color: c.accentText }]}>{v}</Text>
           </Pressable>
         ))}
       </View>
@@ -454,6 +487,7 @@ function ChoiceRow({ label, values, value, onChange }: { label: string; values: 
 }
 
 function Legend({ color, label }: { color: string; label: string }) {
+  const styles = useStyles();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <View style={{ width: 10, height: 3, backgroundColor: color, borderRadius: 2 }} />
@@ -463,6 +497,7 @@ function Legend({ color, label }: { color: string; label: string }) {
 }
 
 function LossChart({ history, total }: { history: EpochStats[]; total: number }) {
+  const c = useTheme();
   const W = 300;
   const H = 120;
   const maxLoss = Math.max(...history.map((h) => Math.max(h.loss, h.valLoss)), 0.1);
@@ -470,11 +505,11 @@ function LossChart({ history, total }: { history: EpochStats[]; total: number })
   const points = (f: (h: EpochStats) => number) => history.map((h) => `${x(h.epoch)},${H - f(h) * H}`).join(" ");
   return (
     <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
-      <Line x1="0" y1={H} x2={W} y2={H} stroke={colors.line} strokeWidth="1" />
-      <Line x1="0" y1={H / 2} x2={W} y2={H / 2} stroke={colors.line} strokeWidth="1" strokeDasharray="4 4" />
-      <Polyline points={points((h) => h.loss / maxLoss)} fill="none" stroke={colors.accent} strokeWidth="2" />
-      <Polyline points={points((h) => h.valLoss / maxLoss)} fill="none" stroke={colors.good} strokeWidth="2" />
-      <Polyline points={points((h) => h.valAcc)} fill="none" stroke="#60a5fa" strokeWidth="2" />
+      <Line x1="0" y1={H} x2={W} y2={H} stroke={c.line} strokeWidth="1" />
+      <Line x1="0" y1={H / 2} x2={W} y2={H / 2} stroke={c.line} strokeWidth="1" strokeDasharray="4 4" />
+      <Polyline points={points((h) => h.loss / maxLoss)} fill="none" stroke={c.accent} strokeWidth="2" />
+      <Polyline points={points((h) => h.valLoss / maxLoss)} fill="none" stroke={c.good} strokeWidth="2" />
+      <Polyline points={points((h) => h.valAcc)} fill="none" stroke={ACCURACY_LINE} strokeWidth="2" />
     </Svg>
   );
 }
@@ -482,6 +517,8 @@ function LossChart({ history, total }: { history: EpochStats[]; total: number })
 // ---------------- 3. Thử & dùng ----------------
 
 function TestTab() {
+  const styles = useStyles();
+  const bottomSpace = useBottomSpace();
   const { classifier, activeId, setActive } = useModel();
   const [models, setModels] = useState<SavedModel[]>([]);
   const { pred, progress, onFeatures } = useSignRecognizer(classifier);
@@ -502,7 +539,7 @@ function TestTab() {
     const json = await getModel(m.id);
     if (!json) return;
     const file = new File(Paths.cache, `handspeak-model-${m.id}.json`);
-    file.write(JSON.stringify(json));
+    await file.write(JSON.stringify(json));
     await Sharing.shareAsync(file.uri, { mimeType: "application/json" });
   }
 
@@ -523,12 +560,14 @@ function TestTab() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.scroll}>
+    <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomSpace + 16 }]}>
       <View style={styles.testCamera}>
         <HandCamera active facing="user" onFeatures={onFeatures} style={StyleSheet.absoluteFill} />
-        <View style={{ position: "absolute", top: 10, right: 10 }}>
-          <HoldChip text={pred ? pred.display : "–"} progress={progress} size={70} />
-        </View>
+        <ForceScheme value="dark">
+          <View style={{ position: "absolute", bottom: 12, right: 12 }}>
+            <HoldChip text={pred ? pred.display : "–"} progress={progress} size={72} />
+          </View>
+        </ForceScheme>
       </View>
       <Text style={[styles.muted, { textAlign: "center", marginVertical: 8 }]}>{t("testHint")}</Text>
       {top.map((r) => (
@@ -571,11 +610,11 @@ function TestTab() {
           ) : (
             <Button compact kind="secondary" label={t("useModel")} onPress={() => setActive(m.id)} />
           )}
-          <IconButton icon="send" label={t("exportModel")} onPress={() => exportModel(m)} size={36} />
+          <IconButton icon="send" label={t("exportModel")} onPress={() => exportModel(m)} size={38} />
           <IconButton
             icon="trash"
             label={t("deleteModel")}
-            size={36}
+            size={38}
             onPress={() =>
               Alert.alert(t("confirmTitle"), t("confirmBody"), [
                 { text: t("cancel"), style: "cancel" },
@@ -597,60 +636,58 @@ function TestTab() {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  header: { paddingHorizontal: 16, gap: 12, paddingBottom: 8 },
-  title: { color: colors.text, fontSize: 22, fontWeight: "700" },
-  scroll: { padding: 16, paddingBottom: 40 },
+const useStyles = themed((c) => ({
+  root: { flex: 1 },
+  header: { paddingHorizontal: 20, gap: 14, paddingBottom: 10 },
+  title: { color: c.text, fontSize: 30, fontWeight: "700" },
+  scroll: { paddingHorizontal: 20, paddingTop: 6 },
   sectionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  signRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 8 },
-  signBadge: { width: 40, height: 40, borderRadius: 12, backgroundColor: "rgba(255,214,10,0.12)", alignItems: "center", justifyContent: "center" },
-  signName: { color: colors.text, fontSize: 16, fontWeight: "600" },
+  muted: { color: c.muted, fontSize: 15, lineHeight: 21 },
+  signRow: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 10 },
+  signBadge: { width: 44, height: 44, borderRadius: 22, backgroundColor: c.fill, alignItems: "center", justifyContent: "center" },
+  signName: { color: c.text, fontSize: 17, fontWeight: "600" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tile: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: "center",
-    justifyContent: "center",
+  tile: { width: 52, height: 52, borderRadius: 16, backgroundColor: c.card, alignItems: "center", justifyContent: "center" },
+  tileLetter: { color: c.text, fontSize: 20, fontWeight: "700" },
+  tileCount: { position: "absolute", bottom: 3, right: 6, color: c.good, fontSize: 11, fontWeight: "700" },
+  textInput: {
+    backgroundColor: c.fill,
+    color: c.text,
+    borderRadius: radius.md,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    fontSize: 17,
+    minHeight: 88,
+    textAlignVertical: "top",
   },
-  tileLetter: { color: colors.text, fontSize: 20, fontWeight: "700" },
-  tileCount: { position: "absolute", bottom: 3, right: 5, color: colors.good, fontSize: 10, fontWeight: "700" },
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.65)", justifyContent: "center", padding: 20 },
-  dialog: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: 20, gap: 12 },
-  dialogTitle: { color: colors.text, fontSize: 20, fontWeight: "700" },
-  textInput: { backgroundColor: colors.surface2, color: colors.text, borderRadius: radius.sm, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
   recorder: { flex: 1, backgroundColor: "#000" },
-  recorderTop: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", paddingHorizontal: 12, backgroundColor: "rgba(0,0,0,0.35)", paddingBottom: 8 },
-  recorderTitle: { color: colors.text, fontSize: 22, fontWeight: "700" },
-  recorderSub: { color: colors.muted, fontSize: 13 },
-  recorderBottom: { position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center", gap: 12, paddingHorizontal: 20, paddingTop: 16, backgroundColor: "rgba(0,0,0,0.55)" },
-  recordHint: { color: colors.text, textAlign: "center", fontSize: 14, lineHeight: 20 },
-  progressTrack: { alignSelf: "stretch", height: 6, borderRadius: 3, backgroundColor: colors.line, overflow: "hidden" },
-  progressFill: { height: 6, backgroundColor: colors.good },
+  recorderTop: { position: "absolute", left: 14, right: 14, flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 },
+  recorderTitleBox: { flexShrink: 1, alignItems: "center", borderRadius: radius.md, paddingHorizontal: 18, paddingVertical: 8 },
+  recorderTitle: { color: c.text, fontSize: 21, fontWeight: "700" },
+  recorderSub: { color: c.muted, fontSize: 13 },
+  recorderBottom: { position: "absolute", left: 12, right: 12, alignItems: "center", gap: 12, padding: 18, borderRadius: radius.lg },
+  recordHint: { color: c.text, textAlign: "center", fontSize: 15, lineHeight: 21 },
+  progressTrack: { alignSelf: "stretch", height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: "hidden" },
+  progressFill: { height: 6, borderRadius: 3, backgroundColor: c.good },
   recordBtn: { width: 82, height: 82, borderRadius: 41, borderWidth: 4, borderColor: "#fff", alignItems: "center", justifyContent: "center" },
   recordBtnOn: { borderColor: "#ff453a" },
   recordDot: { width: 62, height: 62, borderRadius: 31, backgroundColor: "#ff453a" },
-  recordLabel: { color: colors.text, fontWeight: "600" },
-  summary: { color: colors.text, fontSize: 16, fontWeight: "600" },
-  switchRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  label: { color: colors.text, fontSize: 15, fontWeight: "600" },
-  choice: { paddingHorizontal: 12, height: 32, borderRadius: radius.pill, backgroundColor: colors.surface2, justifyContent: "center" },
-  choiceOn: { backgroundColor: colors.accent },
-  choiceText: { color: colors.text, fontSize: 13, fontWeight: "600" },
-  accuracy: { color: "#60a5fa", fontSize: 16, fontWeight: "700" },
-  bigNumber: { color: colors.good, fontSize: 40, fontWeight: "800" },
-  testCamera: { height: 300, borderRadius: radius.lg, overflow: "hidden" },
-  barRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 6 },
-  barLabel: { color: colors.text, width: 120, fontWeight: "600" },
-  barTrack: { flex: 1, height: 10, borderRadius: 5, backgroundColor: colors.surface2, overflow: "hidden" },
-  barFill: { height: 10, backgroundColor: colors.accent },
-  barValue: { color: colors.muted, width: 42, textAlign: "right", fontSize: 13 },
-  modelRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 },
-  modelActive: { borderColor: colors.accent },
-  activeTag: { color: colors.accent, fontWeight: "700", fontSize: 13, paddingHorizontal: 8 },
-});
+  recordLabel: { color: c.text, fontWeight: "600", fontSize: 15 },
+  summary: { color: c.text, fontSize: 18, fontWeight: "700" },
+  switchRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  advanced: { minHeight: 48, marginTop: 10 },
+  label: { color: c.text, fontSize: 16, fontWeight: "600", flexShrink: 1 },
+  choice: { paddingHorizontal: 13, height: 36, borderRadius: radius.pill, backgroundColor: c.fill, justifyContent: "center" },
+  choiceOn: { backgroundColor: c.accent },
+  choiceText: { color: c.text, fontSize: 14, fontWeight: "600" },
+  bigNumber: { color: c.good, fontSize: 44, fontWeight: "800" },
+  testCamera: { height: 320, borderRadius: radius.lg, overflow: "hidden" },
+  barRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 8 },
+  barLabel: { color: c.text, width: 110, fontSize: 15, fontWeight: "600" },
+  barTrack: { flex: 1, height: 10, borderRadius: 5, backgroundColor: c.fill, overflow: "hidden" },
+  barFill: { height: 10, borderRadius: 5, backgroundColor: c.accent },
+  barValue: { color: c.muted, width: 42, textAlign: "right", fontSize: 14 },
+  modelRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
+  modelActive: { backgroundColor: c.accentSoft },
+  activeTag: { color: c.accent, fontWeight: "700", fontSize: 14, paddingHorizontal: 6 },
+}));
