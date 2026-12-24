@@ -1,30 +1,29 @@
+import { PlusJakartaSans_500Medium } from "@expo-google-fonts/plus-jakarta-sans/500Medium";
+import { PlusJakartaSans_700Bold } from "@expo-google-fonts/plus-jakarta-sans/700Bold";
+import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
-import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { TabBar, type Tab } from "./src/components/TabBar";
 import { CameraScreen } from "./src/screens/CameraScreen";
 import { StudioScreen } from "./src/screens/StudioScreen";
 import { ModelProvider } from "./src/state/models";
 import { SettingsProvider, useSettings } from "./src/state/settings";
-import { useTheme } from "./src/theme";
 
 function Shell() {
   useSettings(); // vẽ lại khi đổi ngôn ngữ giao diện
-  const c = useTheme();
-  const [tab, setTab] = useState<Tab>("talk");
-
+  const [studio, setStudio] = useState(false);
   // Chỉ màn hình đang mở được gắn vào cây → chỉ một camera chạy tại một thời điểm.
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>
-      {tab === "talk" ? <CameraScreen /> : <StudioScreen />}
-      <TabBar tab={tab} onChange={setTab} />
-      <StatusBar style={tab === "talk" ? "light" : "auto"} />
-    </View>
+    <>
+      {studio ? <StudioScreen onBack={() => setStudio(false)} /> : <CameraScreen onOpenStudio={() => setStudio(true)} />}
+      <StatusBar style="auto" />
+    </>
   );
 }
 
 export default function App() {
+  const [loaded, error] = useFonts({ PlusJakartaSans_500Medium, PlusJakartaSans_700Bold });
+  if (!loaded && !error) return null; // phông lỗi thì vẫn mở app bằng phông của máy
   return (
     <SafeAreaProvider>
       <SettingsProvider>

@@ -3,11 +3,10 @@ import { useCameraPermissions, useMicrophonePermissions } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
-import { Backdrop } from "../components/Backdrop";
 import { ClapDetector } from "../lib/clap";
 import { normalizeLandmarks } from "../lib/features";
 import { t } from "../lib/i18n";
-import { ForceScheme, dark as colors, radius } from "../theme";
+import { FONT, dark as colors, radius } from "../theme";
 import { TRACKER_HTML } from "./trackerHtml";
 
 export type Facing = "user" | "environment";
@@ -21,6 +20,7 @@ type Props = {
   onFeatures: (features: Float64Array | null, info: FrameInfo) => void;
   // Có truyền thì bật micro để nghe "vỗ tay 2 lần" (âm thanh không được ghi lại hay gửi đi)
   onClap?: () => void;
+  compact?: boolean; // khung nhỏ: chỉ hiện biểu tượng chờ, chữ nhỏ
   style?: StyleProp<ViewStyle>;
 };
 
@@ -32,7 +32,7 @@ type TrackerMessage =
   | { type: "audio"; blockMs: number; blocks: [number, number][] }
   | { type: "micError"; message: string };
 
-export function HandCamera({ active, facing, onFeatures, onClap, style }: Props) {
+export function HandCamera({ active, facing, onFeatures, onClap, compact, style }: Props) {
   const [permission, requestPermission] = useCameraPermissions();
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,12 +112,9 @@ export function HandCamera({ active, facing, onFeatures, onClap, style }: Props)
   if (permission && !permission.granted) {
     return (
       <View style={[styles.box, style]}>
-        <ForceScheme value="dark">
-          <Backdrop />
-        </ForceScheme>
-        <Text style={styles.note}>{t("cameraPermission")}</Text>
-        <Pressable style={styles.button} onPress={requestPermission}>
-          <Text style={styles.buttonText}>{t("grantPermission")}</Text>
+        {!compact && <Text style={styles.note}>{t("cameraPermission")}</Text>}
+        <Pressable style={compact ? styles.compactButton : styles.button} onPress={requestPermission} accessibilityRole="button">
+          <Text style={[styles.buttonText, compact && styles.compactText]}>{t("grantPermission")}</Text>
         </Pressable>
       </View>
     );
@@ -145,17 +142,14 @@ export function HandCamera({ active, facing, onFeatures, onClap, style }: Props)
       )}
       {(!ready || error) && (
         <View style={styles.overlay} pointerEvents="none">
-          <ForceScheme value="dark">
-            <Backdrop />
-          </ForceScheme>
           {error ? (
-            <Text style={[styles.note, { color: colors.danger }]}>
+            <Text style={[styles.note, { color: colors.danger }, compact && styles.compactText]}>
               {t(error.startsWith("camera") ? "cameraError" : "modelError")}
             </Text>
           ) : (
             <>
               <ActivityIndicator color={colors.accent} />
-              <Text style={styles.note}>{t("loading")}</Text>
+              {!compact && <Text style={styles.note}>{t("loading")}</Text>}
             </>
           )}
         </View>
@@ -165,10 +159,12 @@ export function HandCamera({ active, facing, onFeatures, onClap, style }: Props)
 }
 
 const styles = StyleSheet.create({
-  box: { backgroundColor: "#000", overflow: "hidden", justifyContent: "center", alignItems: "center" },
+  box: { backgroundColor: "#0b2a30", overflow: "hidden", justifyContent: "center", alignItems: "center" },
   webview: { ...StyleSheet.absoluteFill, backgroundColor: "#000" },
-  overlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: 10, padding: 24 },
-  note: { color: colors.text, textAlign: "center", fontSize: 15 },
+  overlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: 10, padding: 10, backgroundColor: "#0b2a30" },
+  note: { color: colors.text, textAlign: "center", fontSize: 16, fontFamily: FONT.semibold, paddingHorizontal: 20 },
   button: { marginTop: 14, backgroundColor: colors.accent, borderRadius: radius.pill, paddingHorizontal: 20, paddingVertical: 10 },
-  buttonText: { color: colors.accentText, fontWeight: "700" },
+  buttonText: { color: colors.accentText, fontSize: 16, fontFamily: FONT.bold },
+  compactButton: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", padding: 8, backgroundColor: colors.accent },
+  compactText: { fontSize: 13, textAlign: "center", paddingHorizontal: 0 },
 });

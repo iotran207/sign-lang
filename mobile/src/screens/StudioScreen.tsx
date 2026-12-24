@@ -7,10 +7,8 @@ import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInpu
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Line, Polyline } from "react-native-svg";
 import baseSamplesJson from "../assets/base_samples.json";
-import { Backdrop } from "../components/Backdrop";
 import { Glass, GlassButton } from "../components/Glass";
 import { Icon } from "../components/Icon";
-import { useBottomSpace } from "../components/TabBar";
 import { Button, Card, Dialog, HoldChip, IconButton, SectionTitle, Segmented } from "../components/ui";
 import {
   addSamples,
@@ -44,7 +42,7 @@ const RECORD_INTERVAL_MS = 100; // ~10 mẫu/giây khi giữ nút ghi
 
 type Tab = "data" | "train" | "test";
 
-export function StudioScreen() {
+export function StudioScreen({ onBack }: { onBack: () => void }) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>("data");
@@ -63,9 +61,11 @@ export function StudioScreen() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <Backdrop />
       <View style={styles.header}>
-        <Text style={styles.title}>Studio</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <IconButton icon="home" label={t("tabTalk")} onPress={onBack} />
+          <Text style={styles.title}>{t("teachSigns")}</Text>
+        </View>
         <Segmented
           value={tab}
           onChange={setTab}
@@ -88,7 +88,7 @@ export function StudioScreen() {
 function DataTab({ signs, counts, refresh }: { signs: Sign[]; counts: Record<string, number>; refresh: () => Promise<void> }) {
   const styles = useStyles();
   const c = useTheme();
-  const bottomSpace = useBottomSpace();
+  const bottomSpace = useSafeAreaInsets().bottom;
   const [creating, setCreating] = useState(false);
   const [newText, setNewText] = useState("");
   const [recording, setRecording] = useState<{ label: string; display: string; custom: boolean } | null>(null);
@@ -150,7 +150,7 @@ function DataTab({ signs, counts, refresh }: { signs: Sign[]; counts: Record<str
         );
       })}
       {Object.keys(counts).length > 0 && (
-        <Button compact kind="secondary" label={t("exportSamples")} icon="send" onPress={exportSamples} style={{ alignSelf: "flex-start", marginTop: 4 }} />
+        <Button compact kind="secondary" label={t("exportSamples")} icon="share" onPress={exportSamples} style={{ alignSelf: "flex-start", marginTop: 4 }} />
       )}
 
       <SectionTitle>{t("baseLetters")}</SectionTitle>
@@ -322,7 +322,7 @@ const ACCURACY_LINE = "#f0803c";
 function TrainTab({ signs, counts, onSaved }: { signs: Sign[]; counts: Record<string, number>; onSaved: () => void }) {
   const styles = useStyles();
   const c = useTheme();
-  const bottomSpace = useBottomSpace();
+  const bottomSpace = useSafeAreaInsets().bottom;
   const { setActive } = useModel();
   const [includeBase, setIncludeBase] = useState(true);
   const [advanced, setAdvanced] = useState(false);
@@ -518,7 +518,7 @@ function LossChart({ history, total }: { history: EpochStats[]; total: number })
 
 function TestTab() {
   const styles = useStyles();
-  const bottomSpace = useBottomSpace();
+  const bottomSpace = useSafeAreaInsets().bottom;
   const { classifier, activeId, setActive } = useModel();
   const [models, setModels] = useState<SavedModel[]>([]);
   const { pred, progress, onFeatures } = useSignRecognizer(classifier);
@@ -610,7 +610,7 @@ function TestTab() {
           ) : (
             <Button compact kind="secondary" label={t("useModel")} onPress={() => setActive(m.id)} />
           )}
-          <IconButton icon="send" label={t("exportModel")} onPress={() => exportModel(m)} size={38} />
+          <IconButton icon="share" label={t("exportModel")} onPress={() => exportModel(m)} size={38} />
           <IconButton
             icon="trash"
             label={t("deleteModel")}
@@ -637,7 +637,7 @@ function TestTab() {
 }
 
 const useStyles = themed((c) => ({
-  root: { flex: 1 },
+  root: { flex: 1, backgroundColor: c.bg },
   header: { paddingHorizontal: 20, gap: 14, paddingBottom: 10 },
   title: { color: c.text, fontSize: 30, fontWeight: "700" },
   scroll: { paddingHorizontal: 20, paddingTop: 6 },

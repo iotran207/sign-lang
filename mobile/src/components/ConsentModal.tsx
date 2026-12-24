@@ -31,7 +31,7 @@ export function ConsentModal({
           return (
             <View key={memory.id} style={styles.row}>
               <Pressable style={styles.main} onPress={() => onToggle(memory.id)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
-                <View style={[styles.checkbox, on && styles.checkboxOn]}>{on && <Icon name="check" size={14} color={c.accentText} strokeWidth={3} />}</View>
+                <View style={[styles.checkbox, on && styles.checkboxOn]}>{on && <Icon name="check" size={14} color={c.accentText} />}</View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.text}>{memory.text}</Text>
                   <Text style={styles.meta}>

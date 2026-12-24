@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Backdrop } from "../components/Backdrop";
 import { Icon } from "../components/Icon";
 import { Card, IconButton, SectionTitle } from "../components/ui";
 import { deleteMemory, listMemories, updateMemory } from "../db";
@@ -51,7 +50,6 @@ export function NotesScreen({ onClose }: { onClose: () => void }) {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 12 }]}>
-      <Backdrop />
       <View style={styles.header}>
         <Text style={styles.title}>{t("notesTitle")}</Text>
         <IconButton icon="close" label={t("done")} onPress={onClose} />
@@ -59,7 +57,7 @@ export function NotesScreen({ onClose }: { onClose: () => void }) {
       <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}>
         {groups.length === 0 ? (
           <View style={styles.empty}>
-            <Icon name="brain" size={44} color={c.muted} strokeWidth={1.4} />
+            <Icon name="brain" size={44} color={c.muted} />
             <Text style={styles.emptyText}>{t("noMemories")}</Text>
           </View>
         ) : (
@@ -93,7 +91,7 @@ export function NotesScreen({ onClose }: { onClose: () => void }) {
 }
 
 const useStyles = themed((c) => ({
-  root: { flex: 1 },
+  root: { flex: 1, backgroundColor: c.bg },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 8 },
   scroll: { paddingHorizontal: 20 },
   title: { color: c.text, fontSize: 30, fontWeight: "700" },
