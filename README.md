@@ -22,10 +22,18 @@ Camera → MediaPipe Hand Landmarker (WASM trong WebView) → 21 điểm (x, y, 
 
 | Tab | Chức năng |
 | --- | --- |
-| **Camera** | Chỉ cần đánh vần vài từ khoá (hạ tay để cách từ, bấm nút xoá để xoá một ký tự, giữ nút xoá để xoá hết) rồi bấm **Hoàn thiện câu** hoặc vỗ tay 2 lần: AI tự dùng hội thoại gần đây và ghi chú cũ liên quan (vd "2 ngày trước bị tai nạn") để viết thành câu mượt, bằng ngôn ngữ chọn trong Cài đặt. Câu trả lời ghi rõ dựa trên ghi chú nào; chạm vào ghi chú để bỏ nó ra và viết lại. Ghi chú bị chặn không bao giờ được gửi; muốn được hỏi trước mỗi lần thì bật "Hỏi trước khi AI dùng ghi chú cũ" trong Cài đặt. Bấm "Đọc to" để đọc; AI tự tóm tắt điều đáng nhớ vào Ghi chú. |
+| **Camera** | Chỉ cần đánh vần vài từ khoá (hạ tay để cách từ, bấm nút xoá để xoá một ký tự, giữ nút xoá để xoá hết) rồi bấm **Hoàn thiện câu** hoặc vỗ tay 2 lần: AI tự dùng hội thoại gần đây và ghi chú cũ liên quan (vd "2 ngày trước bị tai nạn") để viết thành câu mượt, bằng ngôn ngữ chọn ở màn Trợ lý. Câu trả lời ghi rõ dựa trên ghi chú nào; chạm vào ghi chú để bỏ nó ra và viết lại. Ghi chú bị chặn không bao giờ được gửi; muốn được hỏi trước mỗi lần thì bật "Hỏi trước khi dùng ghi chú" ở màn Trợ lý. Bấm "Đọc to" để đọc; AI tự tóm tắt điều đáng nhớ vào Ghi chú. |
 | **Ghi chú** | Các thông tin AI đã tóm tắt, chia theo nhóm (sức khoẻ, sự kiện, người…). Chỉ để xem; nhấn giữ để chặn hoặc xoá. |
 | **Studio** | 1) Tạo ký hiệu riêng (chữ, từ hoặc cả câu) và ghi mẫu bằng camera; thêm mẫu tay của bạn cho chữ A–Z. 2) Huấn luyện ngay trên máy, xem biểu đồ loss/độ chính xác. 3) Thử trực tiếp, chọn model đang dùng, xuất/nhập model. |
-| **Cài đặt** | Ngôn ngữ giao diện, ngôn ngữ AI trả lời, bật/tắt tự ghi nhớ, xoá dữ liệu. |
+| **Trợ lý** | Nhắn cho linh vật để đổi mọi cài đặt (vd "phiên dịch giúp mình", "trả lời bằng tiếng Anh"). Hàng gợi ý bấm nhanh vẫn chạy khi mất mạng. Xoá dữ liệu luôn hỏi lại. |
+
+**Phiên dịch tự động** (bật ở màn Trợ lý, vd khi mua cà phê): camera theo dõi liên tục; ra ký hiệu rồi hạ tay khoảng 2,5 giây, linh vật tự nói hộ ở ngôi thứ ba ("Dạ, bạn này muốn order…"). Câu hiện trước khoảng 1 giây để kịp bấm huỷ. Chế độ này không bao giờ gửi ghi chú riêng tư cho AI.
+
+**Linh vật** là mô hình 3D ["Cute Axolotl"](https://sketchfab.com/3d-models/cute-axolotl-e4625a288edf41afab1054a0fa529b3a) của [Felix Yadomi](https://sketchfab.com/felixyadomi), giấy phép [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), đã giảm lưới và thêm cử động. Phải giữ dòng ghi công này khi dùng lại. App vẽ nó bằng WebGL trong WebView (`mobile/src/components/mascotHtml.ts`, `mascotModel.ts`), không cần mạng; máy không vẽ được 3D thì hiện ảnh tĩnh `mobile/assets/mascot.png`.
+
+**Họ trả lời** (màn Camera): người đối diện gõ hoặc nói qua micro của bàn phím; app hiện chữ lớn kèm hình bàn tay đánh vần ASL (J và Z chỉ là hình tĩnh).
+
+**Giọng đọc:** ElevenLabs nếu có `EXPO_PUBLIC_ELEVENLABS_API_KEY` và `EXPO_PUBLIC_ELEVENLABS_VOICE_ID` trong `.env.local`; thiếu key, lỗi hoặc mạng chậm thì tự dùng giọng của máy.
 
 ## Chạy app
 
@@ -42,7 +50,7 @@ npx expo start --lan
 
 Mở **Expo Go** trên điện thoại (cùng mạng Wi‑Fi) và quét mã QR. Lần đầu cần mạng để tải MediaPipe (~10 MB), sau đó được cache.
 
-> ⚠️ Key trong `.env.local` được nhúng vào app khi build: ai có file app đều có thể lấy ra. Hãy đặt giới hạn chi tiêu cho key; khi phát hành rộng nên đặt một proxy nhỏ giữ key.
+> ⚠️ Các key trong `.env.local` được nhúng vào app khi build: ai có file app đều có thể lấy ra. Hãy đặt giới hạn chi tiêu cho key; khi phát hành rộng nên đặt một proxy nhỏ giữ key.
 
 ## Model
 

@@ -1,11 +1,11 @@
 // Luồng trợ thủ AI: người dùng chỉ đánh vần vài từ khoá → chọn ghi chú cũ liên quan (trên máy) → DeepSeek
 // tự phân tích và viết câu hoàn chỉnh → người dùng bấm đọc thì đọc to, lưu lịch sử và tóm tắt thành ghi chú.
 // Ghi chú bị chặn không bao giờ được gửi; người dùng có thể bỏ từng ghi chú khỏi câu trả lời hoặc bật
-// "hỏi trước khi dùng ghi chú" trong Cài đặt.
-import * as Speech from "expo-speech";
-import { useCallback, useEffect, useState } from "react";
+// "hỏi trước khi dùng ghi chú" ở màn Trợ lý.
+import { useCallback, useEffect, useRef, useState } from "react";
 import { addMemories, addMessage, listMemories, listMessages, updateMemory } from "../db";
 import { t } from "../lib/i18n";
+import { speak } from "../lib/speak";
 import { findLanguage } from "../lib/translate";
 import { pickMemories, type Memory } from "../memory/retrieve";
 import { useSettings } from "../state/settings";
@@ -36,6 +36,8 @@ export function useAssistant() {
   const { settings, apiKey } = useSettings();
   const [phase, setPhase] = useState<AssistantPhase>({ kind: "idle" });
   const [toast, setToast] = useState<string | null>(null);
+  const [speaking, setSpeaking] = useState(false);
+  const speakCount = useRef(0);
   const language = findLanguage(settings.aiLang);
 
   useEffect(() => {
@@ -50,7 +52,7 @@ export function useAssistant() {
       try {
         const since = Date.now() - RECENT_WINDOW_MS;
         const recent = (await listMessages(RECENT_FOR_AI)).filter((m) => m.createdAt >= since);
-        const result = await smoothSentence({ apiKey }, { draft, recent, memories: allowed, language: language.name, context: settings.context });
+        const result = await smoothSentence({ apiKey }, { draft, recent, memories: allowed, language: language.name, context: settings.context, interpreter: settings.interpreter });
         setPhase({
           kind: "suggestion",
           draft,
@@ -63,7 +65,7 @@ export function useAssistant() {
         setPhase({ kind: "error", draft, message: assistantErrorText(err), allowed });
       }
     },
-    [apiKey, language.name, settings.context],
+    [apiKey, language.name, settings.context, settings.interpreter],
   );
 
   // Bắt đầu: chọn ghi chú liên quan; chỉ hỏi trước khi gửi nếu người dùng bật tuỳ chọn đó.
@@ -71,6 +73,8 @@ export function useAssistant() {
     async (draft: string) => {
       const clean = draft.trim();
       if (!clean) return;
+      // Phiên dịch tự nói ra ngay với người lạ → không đưa ghi chú riêng tư (sức khoẻ…) cho AI.
+      if (settings.interpreter) return run(clean, []);
       const since = Date.now() - RECENT_WINDOW_MS;
       const recent = (await listMessages(RECENT_FOR_RETRIEVAL)).filter((m) => m.createdAt >= since).map((m) => m.text);
       const candidates = pickMemories([clean, settings.context, ...recent].join(" "), await listMemories());
@@ -80,7 +84,7 @@ export function useAssistant() {
         run(clean, candidates);
       }
     },
-    [run, settings.askMemory, settings.context],
+    [run, settings.askMemory, settings.context, settings.interpreter],
   );
 
   // Bỏ một ghi chú khỏi câu trả lời hiện tại rồi viết lại.
@@ -132,8 +136,11 @@ export function useAssistant() {
     async (sentence: string, draft: string | null) => {
       const clean = sentence.trim();
       if (!clean) return;
-      Speech.stop();
-      Speech.speak(clean, { language: language.speech });
+      const turn = ++speakCount.current;
+      setSpeaking(true);
+      speak(clean, language).finally(() => {
+        if (turn === speakCount.current) setSpeaking(false); // câu mới đã ngắt câu này thì vẫn đang nói
+      });
       setPhase({ kind: "idle" });
       const msg = await addMessage("me", clean, draft);
       if (!settings.autoMemory || !apiKey) return;
@@ -147,8 +154,8 @@ export function useAssistant() {
         console.warn("Không tóm tắt được ghi chú:", err);
       }
     },
-    [apiKey, language.speech, settings.autoMemory],
+    [apiKey, language, settings.autoMemory],
   );
 
-  return { phase, toast, start, toggle, neverUse, confirm, retry, cancel, exclude, speakAndSave };
+  return { phase, toast, speaking, start, toggle, neverUse, confirm, retry, cancel, exclude, speakAndSave };
 }

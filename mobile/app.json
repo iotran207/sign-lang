@@ -36,7 +36,9 @@
           "microphonePermission": "HandSpeak dùng micro để nghe tiếng vỗ tay 2 lần (không ghi âm)."
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-audio",
+      "expo-asset"
     ],
     "backgroundColor": "#000000"
   }

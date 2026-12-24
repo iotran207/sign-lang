@@ -43,6 +43,12 @@ if exist ".env.local" (
   echo ^(app van nhan dien ky hieu tay, chi tat nut "Hoan thien cau"^).
   set "DSKEY="
   set /p "DSKEY=API key: "
+  echo Dan ElevenLabs API key ^(giong doc de thuong^). Bo trong + Enter neu dung giong cua may.
+  set "ELKEY="
+  set /p "ELKEY=ElevenLabs API key: "
+  echo Dan Voice ID cua giong da chon tren ElevenLabs. Bo trong + Enter neu khong dung.
+  set "ELVOICE="
+  set /p "ELVOICE=Voice ID: "
   call :write_env
 )
 
@@ -94,6 +100,8 @@ if "%DSKEY%"=="" (
   >".env.local" echo EXPO_PUBLIC_DEEPSEEK_API_KEY=%DSKEY%
   echo Da luu key vao mobile\.env.local ^(file nay khong duoc dua len git^).
 )
+>>".env.local" echo EXPO_PUBLIC_ELEVENLABS_API_KEY=%ELKEY%
+>>".env.local" echo EXPO_PUBLIC_ELEVENLABS_VOICE_ID=%ELVOICE%
 exit /b 0
 
 :fail

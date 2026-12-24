@@ -147,3 +147,9 @@ test("quá thời gian báo timeout (kể cả khi fetch báo huỷ bằng lỗi
 test("parseJSON bóc khối code", () => {
   expect(parseJSON<{ a: number }>('Kết quả:\n```json\n{"a":1}\n```')).toEqual({ a: 1 });
 });
+
+test("chế độ phiên dịch nói ở ngôi thứ ba, chế độ thường thì không", () => {
+  const input = { draft: "CA PHE", recent: [], memories: [], language: "Tiếng Việt" };
+  expect(buildSmoothMessages({ ...input, interpreter: true })[0].content).toContain("bạn này");
+  expect(buildSmoothMessages(input)[0].content).not.toContain("bạn này");
+});

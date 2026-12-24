@@ -133,6 +133,7 @@ export type SmoothInput = {
   memories: Memory[]; // ghi chú gửi kèm (không gồm mục người dùng đã chặn)
   language: string; // tên ngôn ngữ đầu ra, vd "Tiếng Việt"
   context?: string; // ngữ cảnh người dùng tự nhập, vd "bệnh viện, khám bệnh"
+  interpreter?: boolean; // linh vật nói hộ ở ngôi thứ ba ("Bạn này muốn…")
   now?: Date;
 };
 
@@ -163,6 +164,14 @@ export function buildSmoothMessages(input: SmoothInput): ChatMessage[] {
     "  - NGỮ CẢNH người dùng nhập (nếu có) cho biết họ đang ở đâu/nói với ai: dùng để hiểu từ khoá mơ hồ (DAU ở bệnh",
     "    viện → \"đau\", khi hỏi đường → \"đâu\"; CHO ở quán ăn → \"cho tôi\", ở chợ → \"chợ\") và chọn cách xưng hô, mức lịch sự",
     "    hợp hoàn cảnh (nói với sếp, bác sĩ, thầy cô → lễ phép; ở nhà → thân mật). Không tự nhắc lại ngữ cảnh trong câu.",
+    ...(input.interpreter
+      ? [
+          "  - CHẾ ĐỘ PHIÊN DỊCH (thay cho ngôi \"tôi\" ở trên): bạn là linh vật dễ thương đứng cạnh, nói hộ người dùng với người đối diện.",
+          "    Gọi người dùng là \"bạn này\" (ngôn ngữ khác thì dùng cách nói tương đương, không đoán giới tính), giọng gần gũi, lễ phép,",
+          "    một câu ngắn (CA PHE SUA DA → \"Dạ, bạn này muốn order cà phê sữa đá ạ.\", BAO NHIEU → \"Dạ, bạn này hỏi hết bao nhiêu tiền ạ?\",",
+          "    CAM ON → \"Dạ, bạn này cảm ơn ạ!\"). Vẫn không bịa thêm món, số lượng hay ý mới.",
+        ]
+      : []),
     `  - Trả lời bằng ${input.language}.`,
     'Chỉ trả về JSON theo đúng thứ tự: {"needs_memory": true/false, "used_memory_ids": [id đã dùng], "sentence": "..."}',
   ].join("\n");

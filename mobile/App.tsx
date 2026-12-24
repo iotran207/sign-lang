@@ -4,21 +4,21 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "./src/components/Icon";
 import { t } from "./src/lib/i18n";
+import { AssistantScreen } from "./src/screens/AssistantScreen";
 import { CameraScreen } from "./src/screens/CameraScreen";
 import { NotesScreen } from "./src/screens/NotesScreen";
-import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { StudioScreen } from "./src/screens/StudioScreen";
 import { ModelProvider } from "./src/state/models";
 import { SettingsProvider, useSettings } from "./src/state/settings";
 import { colors } from "./src/theme";
 
-type Tab = "camera" | "notes" | "studio" | "settings";
+type Tab = "camera" | "notes" | "studio" | "assistant";
 
 const TABS: { key: Tab; icon: IconName; label: string }[] = [
   { key: "camera", icon: "camera", label: "tabCamera" },
   { key: "notes", icon: "brain", label: "tabNotes" },
   { key: "studio", icon: "studio", label: "tabStudio" },
-  { key: "settings", icon: "settings", label: "tabSettings" },
+  { key: "assistant", icon: "chat", label: "tabAssistant" },
 ];
 
 function Shell() {
@@ -30,10 +30,10 @@ function Shell() {
   return (
     <View style={styles.root}>
       <View style={styles.screen}>
-        {tab === "camera" && <CameraScreen />}
+        {tab === "camera" && <CameraScreen onOpenAssistant={() => setTab("assistant")} />}
         {tab === "notes" && <NotesScreen />}
         {tab === "studio" && <StudioScreen />}
-        {tab === "settings" && <SettingsScreen />}
+        {tab === "assistant" && <AssistantScreen />}
       </View>
       <View style={[styles.tabbar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
         {TABS.map(({ key, icon, label }) => {

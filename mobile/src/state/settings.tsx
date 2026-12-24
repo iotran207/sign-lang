@@ -14,6 +14,7 @@ export type Settings = {
   autoMemory: boolean;
   askMemory: boolean; // hỏi trước khi gửi ghi chú cũ cho AI (mặc định: AI tự dùng)
   clapToComplete: boolean; // vỗ tay 2 lần = bấm "Hoàn thiện câu"
+  interpreter: boolean; // phiên dịch tự động: hạ tay là linh vật tự nói hộ, không cần bấm nút
   context: string; // ngữ cảnh hiện tại người dùng tự nhập (vd "bệnh viện, khám bệnh"), rỗng = không có
 };
 
@@ -35,6 +36,7 @@ function load(): Settings {
     autoMemory: kvGet("autoMemory") !== "0",
     askMemory: kvGet("askMemory") === "1",
     clapToComplete: kvGet("clapToComplete") !== "0",
+    interpreter: kvGet("interpreter") === "1",
     context: kvGet("context") ?? "",
   };
 }

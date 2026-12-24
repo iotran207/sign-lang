@@ -1,11 +1,14 @@
 // Màn hình camera: đánh vần vài từ khoá bằng ký hiệu tay → bấm "Hoàn thiện câu" → AI tự dùng hội thoại
 // và ghi chú cũ để viết thành câu mượt → bấm đọc to. Hạ tay để tách từ, nên không cần nút dấu cách.
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { MAX_CONTEXT } from "../ai/settingsChat";
 import { useAssistant } from "../ai/useAssistant";
 import { ConsentModal } from "../components/ConsentModal";
 import { Icon } from "../components/Icon";
+import { Mascot } from "../components/Mascot";
+import { PartnerModal } from "../components/PartnerModal";
 import { Button, HoldChip, IconButton } from "../components/ui";
 import { WordGapTracker, appendSign, endWord } from "../lib/hold";
 import { t } from "../lib/i18n";
@@ -15,23 +18,32 @@ import { colors, radius } from "../theme";
 import { HandCamera, type Facing, type FrameInfo } from "../vision/HandCamera";
 import { useSignRecognizer } from "../vision/useSignRecognizer";
 
+// Phiên dịch tự động: hạ tay chừng này là hết câu; sau đó hiện câu một nhịp để kịp bấm huỷ rồi mới nói.
+const SENTENCE_GAP_MS = 2_500;
+const SPEAK_DELAY_MS = 1_200;
+
 const dropLastChar = (s: string) => [...s.trimEnd()].slice(0, -1).join("");
 
-export function CameraScreen() {
+export function CameraScreen({ onOpenAssistant }: { onOpenAssistant: () => void }) {
   const insets = useSafeAreaInsets();
   const { classifier } = useModel();
   const [facing, setFacing] = useState<Facing>("user");
   const [text, setText] = useState("");
+  const [partnerOpen, setPartnerOpen] = useState(false);
   const ai = useAssistant();
   const { phase } = ai;
 
   const { pred, progress, onFeatures } = useSignRecognizer(classifier, (display) => setText((prev) => appendSign(prev, display)));
 
   const gap = useRef(new WordGapTracker());
+  const sentenceGap = useRef(new WordGapTracker(SENTENCE_GAP_MS));
+  const [sentenceEnded, setSentenceEnded] = useState(false);
   const handleFeatures = useCallback(
     (features: Float64Array | null, info: FrameInfo) => {
       const now = Date.now();
       if (gap.current.update(features !== null, now)) setText(endWord);
+      if (sentenceGap.current.update(features !== null, now)) setSentenceEnded(true);
+      else if (features) setSentenceEnded(false);
       onFeatures(features, info);
     },
     [onFeatures],
@@ -39,8 +51,22 @@ export function CameraScreen() {
 
   const backspace = () => setText(dropLastChar);
 
-  // Ngữ cảnh (đang ở đâu, nói với ai) — lưu trong Cài đặt, gửi kèm cho AI ở mỗi lần "Hoàn thiện câu".
+  // Ngữ cảnh (đang ở đâu, nói với ai) — lưu trong cài đặt, gửi kèm cho AI ở mỗi lần "Hoàn thiện câu".
   const { settings, update } = useSettings();
+
+  // Phiên dịch: hết câu thì tự viết câu (đang bận thì chờ xong câu trước), có câu thì tự nói.
+  const { start, speakAndSave } = ai;
+  useEffect(() => {
+    if (!settings.interpreter || !sentenceEnded || !text.trim() || (phase.kind !== "idle" && phase.kind !== "error")) return;
+    setSentenceEnded(false);
+    setText(""); // xoá ngay để ký hiệu tiếp theo vào câu mới
+    start(text);
+  }, [settings.interpreter, sentenceEnded, text, phase.kind, start]);
+  useEffect(() => {
+    if (!settings.interpreter || phase.kind !== "suggestion") return;
+    const timer = setTimeout(() => speakAndSave(phase.sentence, phase.draft), SPEAK_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [settings.interpreter, phase, speakAndSave]);
 
   // Vỗ tay 2 lần = bấm "Hoàn thiện câu" (chỉ khi đang soạn và đã có chữ). Dùng ref vì callback gọi từ luồng âm thanh.
   const latest = useRef({ text, phase, start: ai.start });
@@ -61,10 +87,20 @@ export function CameraScreen() {
     setEditingContext(false);
   };
 
+  const mood = ai.speaking
+    ? "speaking"
+    : phase.kind === "loading"
+      ? "thinking"
+      : phase.kind === "suggestion"
+        ? "happy"
+        : pred
+          ? "listening"
+          : "idle";
+
   return (
     <View style={styles.root}>
       <HandCamera
-        active
+        active={!partnerOpen}
         facing={facing}
         onFeatures={handleFeatures}
         onClap={settings.clapToComplete ? handleClap : undefined}
@@ -72,12 +108,10 @@ export function CameraScreen() {
       />
 
       <View style={[styles.topbar, { paddingTop: insets.top + 10 }]}>
-        <View style={styles.brand}>
-          <View style={styles.logo}>
-            <Icon name="hand" size={20} color={colors.accentText} strokeWidth={2} />
-          </View>
+        <Pressable onPress={onOpenAssistant} accessibilityRole="button" accessibilityLabel={t("tabAssistant")} style={styles.brand}>
+          {!settings.interpreter && <Mascot size={60} mood={mood} fps={30} />}
           <Text style={styles.brandText}>HandSpeak</Text>
-        </View>
+        </Pressable>
         <IconButton
           icon="flip"
           label={t("flip")}
@@ -115,7 +149,7 @@ export function CameraScreen() {
               placeholder={t("contextPlaceholder")}
               placeholderTextColor={colors.muted}
               style={styles.input}
-              maxLength={120}
+              maxLength={MAX_CONTEXT}
               autoFocus
             />
             <View style={styles.presets}>
@@ -136,6 +170,11 @@ export function CameraScreen() {
       </Modal>
 
       <View style={styles.bottomStack}>
+        {settings.interpreter && (
+          <Pressable onPress={onOpenAssistant} accessibilityRole="button" accessibilityLabel={t("tabAssistant")} style={styles.interpreter}>
+            <Mascot size={170} mood={mood} fps={30} />
+          </Pressable>
+        )}
         {ai.toast && (
           <View style={styles.toast}>
             <Icon name="brain" size={16} color={colors.accent} />
@@ -193,7 +232,7 @@ export function CameraScreen() {
                   style={{ flex: 1 }}
                   onPress={() => {
                     ai.speakAndSave(phase.sentence, phase.draft);
-                    setText("");
+                    if (!settings.interpreter) setText("");
                   }}
                 />
               )}
@@ -205,7 +244,7 @@ export function CameraScreen() {
           <>
             <View style={[styles.card, styles.draftRow]}>
               <Text style={[styles.draft, !text.trim() && styles.placeholder]} numberOfLines={3}>
-                {text.trim() ? text : t("draftHint")}
+                {text.trim() ? text : t(settings.interpreter ? "interpreterHint" : "draftHint")}
               </Text>
               {!!text && (
                 <Pressable
@@ -221,11 +260,15 @@ export function CameraScreen() {
                 </Pressable>
               )}
             </View>
-            <Button label={t("smooth")} icon="sparkle" disabled={!text.trim()} onPress={() => ai.start(text)} style={styles.mainButton} />
+            <View style={styles.mainRow}>
+              <Button kind="secondary" label={t("partnerReply")} icon="chat" onPress={() => setPartnerOpen(true)} style={styles.mainButton} />
+              <Button label={t("smooth")} icon="sparkle" disabled={!text.trim()} onPress={() => ai.start(text)} style={[styles.mainButton, { flex: 1 }]} />
+            </View>
           </>
         )}
       </View>
 
+      {partnerOpen && <PartnerModal onClose={() => setPartnerOpen(false)} />}
       <ConsentModal phase={phase} onToggle={ai.toggle} onNever={ai.neverUse} onConfirm={ai.confirm} onClose={ai.cancel} />
     </View>
   );
@@ -244,11 +287,11 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   brand: { flexDirection: "row", alignItems: "center", gap: 8, marginRight: "auto" },
-  logo: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
   brandText: { color: colors.text, fontSize: 18, fontWeight: "700" },
   round: { borderRadius: 23, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.line },
   chip: { position: "absolute", right: 16 },
   bottomStack: { position: "absolute", left: 12, right: 12, bottom: 16, gap: 10 },
+  interpreter: { alignSelf: "center" },
   toast: { flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: radius.md, backgroundColor: colors.glassStrong },
   toastText: { color: colors.text, fontSize: 13, flex: 1 },
   card: {
@@ -263,6 +306,7 @@ const styles = StyleSheet.create({
   draft: { flex: 1, color: colors.text, fontSize: 20, fontWeight: "700", letterSpacing: 1.5 },
   placeholder: { color: colors.muted, fontSize: 15, fontWeight: "400", letterSpacing: 0 },
   backspace: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  mainRow: { flexDirection: "row", gap: 10 },
   mainButton: { height: 56 },
   draftEcho: { color: colors.muted, fontSize: 13, letterSpacing: 1 },
   loadingRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 },
