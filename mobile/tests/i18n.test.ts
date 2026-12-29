@@ -45,6 +45,6 @@ test("chọn ngôn ngữ và thay biến", () => {
   setLanguage("vi");
   expect(t("sampleCount", { n: 5 })).toBe("5 mẫu");
   setLanguage("ja");
-  expect(t("tabStudio")).toBe("Studio"); // chưa dịch → tiếng Anh
+  expect(t("teachSigns")).toBe("Teach signs"); // chưa dịch → tiếng Anh
   expect(t("start")).toBe("カメラを起動");
 });

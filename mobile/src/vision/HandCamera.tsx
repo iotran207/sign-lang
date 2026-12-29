@@ -20,7 +20,6 @@ type Props = {
   onFeatures: (features: Float64Array | null, info: FrameInfo) => void;
   // Có truyền thì bật micro để nghe "vỗ tay 2 lần" (âm thanh không được ghi lại hay gửi đi)
   onClap?: () => void;
-  compact?: boolean; // khung nhỏ: chỉ hiện biểu tượng chờ, chữ nhỏ
   style?: StyleProp<ViewStyle>;
 };
 
@@ -32,7 +31,7 @@ type TrackerMessage =
   | { type: "audio"; blockMs: number; blocks: [number, number][] }
   | { type: "micError"; message: string };
 
-export function HandCamera({ active, facing, onFeatures, onClap, compact, style }: Props) {
+export function HandCamera({ active, facing, onFeatures, onClap, style }: Props) {
   const [permission, requestPermission] = useCameraPermissions();
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,9 +111,9 @@ export function HandCamera({ active, facing, onFeatures, onClap, compact, style 
   if (permission && !permission.granted) {
     return (
       <View style={[styles.box, style]}>
-        {!compact && <Text style={styles.note}>{t("cameraPermission")}</Text>}
-        <Pressable style={compact ? styles.compactButton : styles.button} onPress={requestPermission} accessibilityRole="button">
-          <Text style={[styles.buttonText, compact && styles.compactText]}>{t("grantPermission")}</Text>
+        <Text style={styles.note}>{t("cameraPermission")}</Text>
+        <Pressable style={styles.button} onPress={requestPermission} accessibilityRole="button">
+          <Text style={styles.buttonText}>{t("grantPermission")}</Text>
         </Pressable>
       </View>
     );
@@ -143,13 +142,13 @@ export function HandCamera({ active, facing, onFeatures, onClap, compact, style 
       {(!ready || error) && (
         <View style={styles.overlay} pointerEvents="none">
           {error ? (
-            <Text style={[styles.note, { color: colors.danger }, compact && styles.compactText]}>
+            <Text style={[styles.note, { color: colors.danger }]}>
               {t(error.startsWith("camera") ? "cameraError" : "modelError")}
             </Text>
           ) : (
             <>
               <ActivityIndicator color={colors.accent} />
-              {!compact && <Text style={styles.note}>{t("loading")}</Text>}
+              <Text style={styles.note}>{t("loading")}</Text>
             </>
           )}
         </View>
@@ -165,6 +164,4 @@ const styles = StyleSheet.create({
   note: { color: colors.text, textAlign: "center", fontSize: 16, fontFamily: FONT.semibold, paddingHorizontal: 20 },
   button: { marginTop: 14, backgroundColor: colors.accent, borderRadius: radius.pill, paddingHorizontal: 20, paddingVertical: 10 },
   buttonText: { color: colors.accentText, fontSize: 16, fontFamily: FONT.bold },
-  compactButton: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", padding: 8, backgroundColor: colors.accent },
-  compactText: { fontSize: 13, textAlign: "center", paddingHorizontal: 0 },
 });

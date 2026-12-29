@@ -43,7 +43,7 @@ export function Button({
       ]}
     >
       {icon && <Icon name={icon} size={compact ? 16 : 19} color={fg} />}
-      <Text style={[styles.buttonText, compact && { fontSize: 14 }, { color: fg }]} numberOfLines={1}>
+      <Text style={[styles.buttonText, compact && { fontSize: 15 }, { color: fg }]} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
@@ -141,7 +141,7 @@ export function Segmented<T extends string>({
 }) {
   const styles = useStyles();
   return (
-    <View style={[styles.segmented, style]}>
+    <Glass style={[styles.segmented, style]}>
       {options.map((o) => (
         <Pressable
           key={o.value}
@@ -153,7 +153,7 @@ export function Segmented<T extends string>({
           <Text style={[styles.segmentText, o.value === value && styles.segmentTextOn]}>{o.label}</Text>
         </Pressable>
       ))}
-    </View>
+    </Glass>
   );
 }
 
@@ -234,25 +234,25 @@ const useStyles = themed((c) => ({
     justifyContent: "center",
     gap: 8,
     paddingHorizontal: 18,
-    height: 50,
+    height: 56,
     borderRadius: radius.pill,
     backgroundColor: c.fill,
   },
-  buttonCompact: { height: 38, paddingHorizontal: 14, gap: 6 },
-  buttonText: { fontWeight: "600", fontSize: 16, flexShrink: 1 },
+  buttonCompact: { height: 42, paddingHorizontal: 16, gap: 6 },
+  buttonText: { fontWeight: "700", fontSize: 17, flexShrink: 1 },
   chip: { alignItems: "center", justifyContent: "center" },
   chipText: { color: c.text, fontWeight: "700", marginTop: -6, textAlign: "center" },
   chipLabel: { maxWidth: 220, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 10 },
   chipLabelText: { color: c.text, fontSize: 15, fontWeight: "600" },
   chipConf: { position: "absolute", bottom: 11, color: c.muted, fontSize: 11 },
-  segmented: { flexDirection: "row", backgroundColor: c.fill, borderRadius: radius.pill, padding: 3 },
-  segment: { flex: 1, height: 40, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
-  segmentOn: { backgroundColor: c.raised, boxShadow: "0 2px 8px rgba(0,0,0,0.12)" },
-  segmentText: { color: c.muted, fontWeight: "600", fontSize: 15 },
-  segmentTextOn: { color: c.text },
+  segmented: { flexDirection: "row", borderRadius: 28, padding: 5 },
+  segment: { flex: 1, height: 44, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
+  segmentOn: { backgroundColor: c.accent },
+  segmentText: { color: c.text, fontWeight: "700", fontSize: 16 },
+  segmentTextOn: { color: c.accentText },
   dialogBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", padding: 20 },
-  dialog: { backgroundColor: c.surface, borderRadius: radius.lg, padding: 22, gap: 14, maxHeight: "90%" },
-  dialogTitle: { color: c.text, fontSize: 21, fontWeight: "700" },
+  dialog: { backgroundColor: c.surface, borderRadius: radius.lg, padding: 24, gap: 16, maxHeight: "90%" },
+  dialogTitle: { color: c.text, fontSize: 24, fontWeight: "700" },
   sheetBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" },
   sheet: {
     backgroundColor: c.surface,
@@ -262,9 +262,9 @@ const useStyles = themed((c) => ({
     paddingBottom: 28,
     maxHeight: "70%",
   },
-  sheetTitle: { color: c.muted, fontSize: 14, fontWeight: "600", paddingHorizontal: 22, paddingBottom: 8 },
-  option: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 22, paddingVertical: 14 },
-  optionText: { color: c.text, fontSize: 17 },
-  card: { backgroundColor: c.card, borderRadius: radius.md, padding: 16 },
-  sectionTitle: { color: c.text, fontSize: 19, fontWeight: "700", marginTop: 22, marginBottom: 10 },
+  sheetTitle: { color: c.text, fontSize: 24, fontWeight: "700", paddingHorizontal: 24, paddingTop: 6, paddingBottom: 10 },
+  option: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 24, paddingVertical: 16 },
+  optionText: { color: c.text, fontSize: 18 },
+  card: { backgroundColor: c.card, borderRadius: radius.md, padding: 18, borderWidth: 1, borderColor: c.glassEdge },
+  sectionTitle: { color: c.text, fontSize: 21, fontWeight: "700", marginTop: 26, marginBottom: 12 },
 }));

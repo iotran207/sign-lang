@@ -3,12 +3,13 @@
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Line, Polyline } from "react-native-svg";
 import baseSamplesJson from "../assets/base_samples.json";
 import { Glass, GlassButton } from "../components/Glass";
 import { Icon } from "../components/Icon";
+import { Sea } from "../components/Sea";
 import { Button, Card, Dialog, HoldChip, IconButton, SectionTitle, Segmented } from "../components/ui";
 import {
   addSamples,
@@ -29,6 +30,7 @@ import { SignClassifier, type ModelJson } from "../lib/classifier";
 import { FEATURE_VERSION } from "../lib/features";
 import { MAX_SIGN_TEXT, makeSignLabel } from "../lib/hold";
 import { t } from "../lib/i18n";
+import { SIGN_PHOTOS } from "../lib/signPhotos";
 import { DEFAULT_TRAIN_OPTIONS, trainModel, type EpochStats, type TrainResult } from "../lib/trainer";
 import { useModel } from "../state/models";
 import { ForceScheme, radius, themed, useTheme } from "../theme";
@@ -61,18 +63,21 @@ export function StudioScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
+      <Sea />
       <View style={styles.header}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <IconButton icon="home" label={t("tabTalk")} onPress={onBack} />
+          <GlassButton label={t("tabTalk")} onPress={onBack} style={{ width: 48, height: 48, borderRadius: 24 }}>
+            <Icon name="home" size={20} />
+          </GlassButton>
           <Text style={styles.title}>{t("teachSigns")}</Text>
         </View>
         <Segmented
           value={tab}
           onChange={setTab}
           options={[
-            { value: "data", label: `1. ${t("studioData")}` },
-            { value: "train", label: `2. ${t("studioTrain")}` },
-            { value: "test", label: `3. ${t("studioTest")}` },
+            { value: "data", label: t("studioData") },
+            { value: "train", label: t("studioTrain") },
+            { value: "test", label: t("studioTest") },
           ]}
         />
       </View>
@@ -136,7 +141,7 @@ function DataTab({ signs, counts, refresh }: { signs: Sign[]; counts: Record<str
           <Pressable key={s.label} onPress={() => setRecording({ label: s.label, display: s.display, custom: true })}>
             <Card style={styles.signRow}>
               <View style={styles.signBadge}>
-                <Icon name="hand" size={21} />
+                <Icon name="hand" size={22} color={c.accentText} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.signName} numberOfLines={3}>
@@ -156,11 +161,17 @@ function DataTab({ signs, counts, refresh }: { signs: Sign[]; counts: Record<str
       <SectionTitle>{t("baseLetters")}</SectionTitle>
       <View style={styles.grid}>
         {BASE_LETTERS.map((l) => (
-          <Pressable key={l} style={styles.tile} accessibilityRole="button" onPress={() => setRecording({ label: l, display: l, custom: false })}>
-            <Text style={styles.tileLetter}>{l}</Text>
-            {(counts[l] ?? 0) > 0 && <Text style={styles.tileCount}>+{counts[l]}</Text>}
+          <Pressable key={l} style={styles.tile} accessibilityRole="button" accessibilityLabel={l} onPress={() => setRecording({ label: l, display: l, custom: false })}>
+            {SIGN_PHOTOS[l] && <Image source={SIGN_PHOTOS[l]} style={styles.tilePhoto} />}
+            <Text style={[styles.tileLetter, !!SIGN_PHOTOS[l] && styles.tileOnPhoto]}>{l}</Text>
+            {(counts[l] ?? 0) > 0 && (
+              <View style={styles.tileCount}>
+                <Text style={styles.tileCountText}>+{counts[l]}</Text>
+              </View>
+            )}
           </Pressable>
         ))}
+        <View style={styles.tileFill} />
       </View>
 
       <Dialog visible={creating} title={t("newSign")} onClose={() => setCreating(false)}>
@@ -639,17 +650,21 @@ function TestTab() {
 const useStyles = themed((c) => ({
   root: { flex: 1, backgroundColor: c.bg },
   header: { paddingHorizontal: 20, gap: 14, paddingBottom: 10 },
-  title: { color: c.text, fontSize: 30, fontWeight: "700" },
+  title: { color: c.text, fontSize: 28, fontWeight: "700" },
   scroll: { paddingHorizontal: 20, paddingTop: 6 },
   sectionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   muted: { color: c.muted, fontSize: 15, lineHeight: 21 },
   signRow: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 10 },
-  signBadge: { width: 44, height: 44, borderRadius: 22, backgroundColor: c.fill, alignItems: "center", justifyContent: "center" },
-  signName: { color: c.text, fontSize: 17, fontWeight: "600" },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tile: { width: 52, height: 52, borderRadius: 16, backgroundColor: c.card, alignItems: "center", justifyContent: "center" },
-  tileLetter: { color: c.text, fontSize: 20, fontWeight: "700" },
-  tileCount: { position: "absolute", bottom: 3, right: 6, color: c.good, fontSize: 11, fontWeight: "700" },
+  signBadge: { width: 48, height: 48, borderRadius: 24, backgroundColor: c.accent, alignItems: "center", justifyContent: "center" },
+  signName: { color: c.text, fontSize: 18, fontWeight: "700" },
+  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 },
+  tile: { width: "31.5%", aspectRatio: 1, borderRadius: 22, overflow: "hidden", backgroundColor: c.card, borderWidth: 1, borderColor: c.glassEdge, alignItems: "center", justifyContent: "center" },
+  tileFill: { width: "31.5%" },
+  tilePhoto: { position: "absolute", width: "100%", height: "100%" },
+  tileLetter: { color: c.text, fontSize: 40, fontWeight: "700" },
+  tileOnPhoto: { position: "absolute", left: 11, top: 6, fontSize: 24, fontWeight: "700", color: "#0b2a30" },
+  tileCount: { position: "absolute", bottom: 7, right: 7, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2, backgroundColor: "#0b2a30" },
+  tileCountText: { color: "#fff", fontSize: 12, fontWeight: "700" },
   textInput: {
     backgroundColor: c.fill,
     color: c.text,
@@ -663,10 +678,10 @@ const useStyles = themed((c) => ({
   recorder: { flex: 1, backgroundColor: "#000" },
   recorderTop: { position: "absolute", left: 14, right: 14, flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 },
   recorderTitleBox: { flexShrink: 1, alignItems: "center", borderRadius: radius.md, paddingHorizontal: 18, paddingVertical: 8 },
-  recorderTitle: { color: c.text, fontSize: 21, fontWeight: "700" },
+  recorderTitle: { color: c.text, fontSize: 24, fontWeight: "700" },
   recorderSub: { color: c.muted, fontSize: 13 },
   recorderBottom: { position: "absolute", left: 12, right: 12, alignItems: "center", gap: 12, padding: 18, borderRadius: radius.lg },
-  recordHint: { color: c.text, textAlign: "center", fontSize: 15, lineHeight: 21 },
+  recordHint: { color: c.text, textAlign: "center", fontSize: 16, lineHeight: 23 },
   progressTrack: { alignSelf: "stretch", height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: "hidden" },
   progressFill: { height: 6, borderRadius: 3, backgroundColor: c.good },
   recordBtn: { width: 82, height: 82, borderRadius: 41, borderWidth: 4, borderColor: "#fff", alignItems: "center", justifyContent: "center" },
@@ -681,13 +696,13 @@ const useStyles = themed((c) => ({
   choiceOn: { backgroundColor: c.accent },
   choiceText: { color: c.text, fontSize: 14, fontWeight: "600" },
   bigNumber: { color: c.good, fontSize: 44, fontWeight: "800" },
-  testCamera: { height: 320, borderRadius: radius.lg, overflow: "hidden" },
+  testCamera: { height: 340, borderRadius: radius.lg, overflow: "hidden" },
   barRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 8 },
   barLabel: { color: c.text, width: 110, fontSize: 15, fontWeight: "600" },
-  barTrack: { flex: 1, height: 10, borderRadius: 5, backgroundColor: c.fill, overflow: "hidden" },
-  barFill: { height: 10, borderRadius: 5, backgroundColor: c.accent },
-  barValue: { color: c.muted, width: 42, textAlign: "right", fontSize: 14 },
+  barTrack: { flex: 1, height: 12, borderRadius: 6, backgroundColor: c.card, overflow: "hidden" },
+  barFill: { height: 12, borderRadius: 6, backgroundColor: c.accent },
+  barValue: { color: c.text, width: 42, textAlign: "right", fontSize: 14 },
   modelRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
-  modelActive: { backgroundColor: c.accentSoft },
+  modelActive: { borderColor: c.accent, borderWidth: 2 },
   activeTag: { color: c.accent, fontWeight: "700", fontSize: 14, paddingHorizontal: 6 },
 }));

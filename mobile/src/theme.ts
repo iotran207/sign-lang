@@ -5,17 +5,16 @@ import { StyleSheet, useColorScheme, type TextStyle, type ViewStyle } from "reac
 const light = {
   bg: "#e9f3f2",
   surface: "#fbfefe", // hộp thoại, thẻ
-  card: "#fbfefe",
+  card: "rgba(255,255,255,0.72)", // thẻ trong mờ nằm trên nền Sea
+  veil: "rgba(226,243,243,0.42)", // phủ lên ảnh nền nhoè
   button: "#ffffff", // nút tròn khi chưa vẽ được kính
-  raised: "#ffffff", // ô đang chọn trong thanh phân đoạn
   fill: "rgba(12,42,48,0.08)", // nút phụ, ô nhập
   glass: "rgba(255,255,255,0.86)",
-  glassEdge: "rgba(255,255,255,0.7)",
+  glassEdge: "rgba(255,255,255,0.85)",
   line: "rgba(12,42,48,0.12)",
   text: "#0b2a30",
   muted: "rgba(11,42,48,0.74)",
   accent: "#0b2a30",
-  accentSoft: "rgba(11,42,48,0.1)",
   accentText: "#ffffff",
   good: "#0b7a5c",
   danger: "#c02a22",
@@ -26,9 +25,9 @@ export type Palette = typeof light;
 export const dark: Palette = {
   bg: "#08171b",
   surface: "#12262b",
-  card: "#12262b",
+  card: "rgba(14,38,45,0.66)",
+  veil: "rgba(4,18,24,0.62)",
   button: "#1d363c",
-  raised: "#35545b",
   fill: "rgba(226,245,246,0.13)",
   glass: "rgba(9,30,36,0.66)",
   glassEdge: "rgba(255,255,255,0.28)",
@@ -36,7 +35,6 @@ export const dark: Palette = {
   text: "#eef9f9",
   muted: "rgba(238,249,249,0.74)",
   accent: "#eef9f9",
-  accentSoft: "rgba(238,249,249,0.16)",
   accentText: "#0b2a30",
   good: "#6fd8b4",
   danger: "#ff9a8f",
@@ -76,4 +74,4 @@ export function themed<T extends Record<string, ViewStyle | TextStyle>>(make: (c
   return () => sheets[useScheme()];
 }
 
-export const radius = { sm: 12, md: 18, lg: 28, pill: 999 };
+export const radius = { sm: 14, md: 24, lg: 32, pill: 999 };

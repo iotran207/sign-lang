@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon";
+import { Sea } from "../components/Sea";
 import { Card, IconButton, SectionTitle } from "../components/ui";
 import { deleteMemory, listMemories, updateMemory } from "../db";
 import { t } from "../lib/i18n";
@@ -50,6 +51,7 @@ export function NotesScreen({ onClose }: { onClose: () => void }) {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 12 }]}>
+      <Sea />
       <View style={styles.header}>
         <Text style={styles.title}>{t("notesTitle")}</Text>
         <IconButton icon="close" label={t("done")} onPress={onClose} />
@@ -57,7 +59,7 @@ export function NotesScreen({ onClose }: { onClose: () => void }) {
       <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}>
         {groups.length === 0 ? (
           <View style={styles.empty}>
-            <Icon name="brain" size={44} color={c.muted} />
+            <Icon name="brain" size={44} />
             <Text style={styles.emptyText}>{t("noMemories")}</Text>
           </View>
         ) : (
@@ -94,10 +96,10 @@ const useStyles = themed((c) => ({
   root: { flex: 1, backgroundColor: c.bg },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 8 },
   scroll: { paddingHorizontal: 20 },
-  title: { color: c.text, fontSize: 30, fontWeight: "700" },
-  subtitle: { color: c.muted, fontSize: 15, lineHeight: 21 },
+  title: { color: c.text, fontSize: 32, fontWeight: "700" },
+  subtitle: { color: c.text, fontSize: 15, lineHeight: 21 },
   empty: { alignItems: "center", gap: 14, marginTop: 80, paddingHorizontal: 16 },
-  emptyText: { color: c.muted, fontSize: 16, textAlign: "center", lineHeight: 24 },
+  emptyText: { color: c.text, fontSize: 17, textAlign: "center", lineHeight: 24 },
   paper: { paddingVertical: 2 },
   note: { paddingVertical: 14 },
   noteDivider: { borderTopWidth: 1, borderTopColor: c.line },

@@ -25,8 +25,9 @@ Run lint and typecheck before declaring any task done.
 
 ## Navigation
 
-- Dự án này KHÔNG dùng Expo Router: 2 tab (Trò chuyện, Studio) là state đơn giản trong `App.tsx`; màn hình nằm ở `src/screens/`.
-- Màu lấy từ `useTheme()`/`themed()` trong `src/theme.ts` (có bảng sáng và tối), không viết màu cố định. Kính (`Glass`) chỉ cho điều khiển nổi; danh sách và hộp thoại dùng nền đặc.
+- Dự án này KHÔNG dùng Expo Router: màn chính (`CameraScreen`) và Studio chuyển qua lại bằng state trong `App.tsx`; màn hình nằm ở `src/screens/`.
+- Màu lấy từ `useTheme()`/`themed()` trong `src/theme.ts` (có bảng sáng và tối), không viết màu cố định. Kính khúc xạ của màn chính vẽ trong `src/scene/`; màn khác đặt `<Sea />` làm nền rồi dùng `Card`. Hộp thoại dùng nền đặc.
+- Không tự vẽ hình minh hoạ: dùng ảnh thật, `Icon` (expo-symbols) và ghi nguồn trong README.
 - Chạy bằng **Expo Go** — không thêm thư viện native ngoài bộ có sẵn của Expo Go. Camera + MediaPipe chạy trong `react-native-webview` (`src/vision/`).
 
 ## Building with EAS

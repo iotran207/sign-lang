@@ -80,6 +80,6 @@ const useStyles = themed((c) => ({
   },
   scroll: { flexGrow: 0 },
   result: { gap: 16 },
-  sentence: { color: c.text, fontSize: 30, lineHeight: 40, fontWeight: "700", textAlign: "center" },
+  sentence: { color: c.text, fontSize: 32, lineHeight: 42, fontWeight: "700", textAlign: "center" },
   actions: { flexDirection: "row", gap: 10 },
 }));
