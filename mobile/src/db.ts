@@ -2,6 +2,7 @@
 import * as SQLite from "expo-sqlite";
 import type { ExtractedMemory } from "./ai/deepseek";
 import type { ModelJson } from "./lib/classifier";
+import type { BodyEncoder } from "./lib/motion";
 import type { Memory } from "./memory/retrieve";
 
 const db = SQLite.openDatabaseSync("signa.db"); // giữ tên file cũ (trước khi đổi tên app thành HandSpeak) để không mất dữ liệu
@@ -12,6 +13,11 @@ db.execSync(`
   CREATE TABLE IF NOT EXISTS signs (label TEXT PRIMARY KEY NOT NULL, display TEXT NOT NULL, created_at INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS samples (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, features TEXT NOT NULL, created_at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS samples_label ON samples (label);
+  CREATE TABLE IF NOT EXISTS motions (label TEXT PRIMARY KEY NOT NULL, display TEXT NOT NULL, created_at INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS motion_samples (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, features TEXT NOT NULL,
+    embedding TEXT NOT NULL, encoder TEXT NOT NULL, created_at INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS models (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, json TEXT NOT NULL, accuracy REAL, created_at INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, text TEXT NOT NULL, draft TEXT, created_at INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS memories (
@@ -73,6 +79,58 @@ export async function deleteSamples(label: string) {
 export async function allSamples(): Promise<{ label: string; features: number[] }[]> {
   const rows = await db.getAllAsync<{ label: string; features: string }>("SELECT label, features FROM samples");
   return rows.map((r) => ({ label: r.label, features: JSON.parse(r.features) }));
+}
+
+// ---------- Ký hiệu động (thân + hai tay) ----------
+// Bảng riêng, vì ký hiệu tĩnh ở trên được đưa vào huấn luyện MLP còn ký hiệu động thì so mẫu trực tiếp.
+export type Motion = { label: string; display: string; samples: number };
+
+export async function listMotions(): Promise<Motion[]> {
+  return db.getAllAsync<Motion>(
+    "SELECT m.label, m.display, COUNT(s.id) AS samples FROM motions m LEFT JOIN motion_samples s ON s.label = m.label GROUP BY m.label ORDER BY m.created_at",
+  );
+}
+
+export async function addMotion(label: string, display: string) {
+  await db.runAsync("INSERT INTO motions (label, display, created_at) VALUES (?, ?, ?)", label, display, Date.now());
+}
+
+export async function deleteMotion(label: string) {
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("DELETE FROM motion_samples WHERE label = ?", label);
+    await db.runAsync("DELETE FROM motions WHERE label = ?", label);
+  });
+}
+
+const toJson = (v: ArrayLike<number>, digits: number) => JSON.stringify(Array.from(v, (x) => Number(x.toFixed(digits))));
+
+export async function addMotionSample(label: string, features: ArrayLike<number>, encoder: BodyEncoder) {
+  await db.runAsync(
+    "INSERT INTO motion_samples (label, features, embedding, encoder, created_at) VALUES (?, ?, ?, ?, ?)",
+    label,
+    toJson(features, 4),
+    toJson(encoder.embed(features), 6),
+    encoder.id,
+    Date.now(),
+  );
+}
+
+export async function deleteLastMotionSample(label: string) {
+  await db.runAsync("DELETE FROM motion_samples WHERE id = (SELECT MAX(id) FROM motion_samples WHERE label = ?)", label);
+}
+
+// Mẫu lưu bằng bộ mã hoá cũ (trước khi cập nhật app) được mã hoá lại một lần từ đặc trưng gốc.
+export async function motionEmbeddings(encoder: BodyEncoder): Promise<{ label: string; embedding: number[] }[]> {
+  const stale = await db.getAllAsync<{ id: number; features: string }>(
+    "SELECT id, features FROM motion_samples WHERE encoder != ?",
+    encoder.id,
+  );
+  for (const r of stale) {
+    const embedding = toJson(encoder.embed(JSON.parse(r.features)), 6);
+    await db.runAsync("UPDATE motion_samples SET embedding = ?, encoder = ? WHERE id = ?", embedding, encoder.id, r.id);
+  }
+  const rows = await db.getAllAsync<{ label: string; embedding: string }>("SELECT label, embedding FROM motion_samples");
+  return rows.map((r) => ({ label: r.label, embedding: JSON.parse(r.embedding) }));
 }
 
 // ---------- Model cá nhân ----------

@@ -33,6 +33,7 @@ import { useModel } from "../state/models";
 import { colors, radius } from "../theme";
 import { HandCamera, type Facing } from "../vision/HandCamera";
 import { useSignRecognizer } from "../vision/useSignRecognizer";
+import { MotionSection } from "./MotionStudio";
 
 const BASE_SAMPLES = (baseSamplesJson as { samples: Record<string, number[][]> }).samples;
 const BASE_LETTERS = Object.keys(BASE_SAMPLES).sort();
@@ -144,6 +145,8 @@ function DataTab({ signs, counts, refresh }: { signs: Sign[]; counts: Record<str
       {Object.keys(counts).length > 0 && (
         <Button compact kind="secondary" label={t("exportSamples")} icon="send" onPress={exportSamples} />
       )}
+
+      <MotionSection />
 
       <SectionTitle>{t("baseLetters")}</SectionTitle>
       <View style={styles.grid}>

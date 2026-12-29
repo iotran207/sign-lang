@@ -6,13 +6,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAssistant } from "../ai/useAssistant";
 import { ConsentModal } from "../components/ConsentModal";
 import { Icon } from "../components/Icon";
-import { Button, HoldChip, IconButton } from "../components/ui";
+import { Button, HoldChip, IconButton, Segmented } from "../components/ui";
 import { WordGapTracker, appendSign, endWord } from "../lib/hold";
 import { t } from "../lib/i18n";
 import { useModel } from "../state/models";
+import { useMotionVocabulary } from "../state/motions";
 import { useSettings } from "../state/settings";
 import { colors, radius } from "../theme";
 import { HandCamera, type Facing, type FrameInfo } from "../vision/HandCamera";
+import { useMotionClips } from "../vision/useMotionClips";
 import { useSignRecognizer } from "../vision/useSignRecognizer";
 
 const dropLastChar = (s: string) => [...s.trimEnd()].slice(0, -1).join("");
@@ -36,6 +38,25 @@ export function CameraScreen() {
     },
     [onFeatures],
   );
+
+  // Chế độ động tác: giơ tay ra dấu rồi hạ tay → so với các động tác đã dạy trong Studio.
+  const [mode, setMode] = useState<"letters" | "motion">("letters");
+  const isMotion = mode === "motion";
+  const vocabulary = useMotionVocabulary(isMotion);
+  const [lastMotion, setLastMotion] = useState<{ text: string; similarity?: number } | null>(null);
+  const motion = useMotionClips((features) => {
+    // Bỏ qua khi AI đang viết/hiện câu: lúc đó tay giơ lên thường là để bấm nút.
+    if (!vocabulary || (phase.kind !== "idle" && phase.kind !== "error")) return;
+    const found = vocabulary.matcher.match(features);
+    const display = found && vocabulary.display[found.label];
+    setLastMotion(found && display ? { text: display, similarity: found.similarity } : null);
+    if (display) setText((prev) => appendSign(prev, display));
+  });
+  const changeMode = (next: "letters" | "motion") => {
+    setMode(next);
+    setLastMotion(null);
+    motion.reset();
+  };
 
   const backspace = () => setText(dropLastChar);
 
@@ -66,7 +87,8 @@ export function CameraScreen() {
       <HandCamera
         active
         facing={facing}
-        onFeatures={handleFeatures}
+        onFeatures={isMotion ? undefined : handleFeatures}
+        onBodyFrame={isMotion ? motion.onBodyFrame : undefined}
         onClap={settings.clapToComplete ? handleClap : undefined}
         style={StyleSheet.absoluteFill}
       />
@@ -89,7 +111,11 @@ export function CameraScreen() {
       </View>
 
       <View style={[styles.chip, { top: insets.top + 66 }]}>
-        <HoldChip text={pred ? pred.display : "–"} confidence={pred?.confidence} progress={progress} />
+        {isMotion ? (
+          <HoldChip text={lastMotion?.text ?? "–"} confidence={lastMotion?.similarity} progress={motion.status === "recording" ? 0.5 : lastMotion ? 1 : 0} />
+        ) : (
+          <HoldChip text={pred ? pred.display : "–"} confidence={pred?.confidence} progress={progress} />
+        )}
       </View>
 
       <Pressable
@@ -203,9 +229,17 @@ export function CameraScreen() {
           </View>
         ) : (
           <>
+            <Segmented
+              value={mode}
+              onChange={changeMode}
+              options={[
+                { value: "letters", label: t("modeLetters") },
+                { value: "motion", label: t("modeMotion") },
+              ]}
+            />
             <View style={[styles.card, styles.draftRow]}>
               <Text style={[styles.draft, !text.trim() && styles.placeholder]} numberOfLines={3}>
-                {text.trim() ? text : t("draftHint")}
+                {text.trim() ? text : t(!isMotion ? "draftHint" : vocabulary?.size === 0 ? "motionNone" : "motionDraftHint")}
               </Text>
               {!!text && (
                 <Pressable

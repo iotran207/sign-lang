@@ -1,8 +1,10 @@
-// Camera nhận diện bàn tay: WebView chạy MediaPipe, React Native nhận 21 điểm rồi chuẩn hoá thành 63 đặc trưng.
+// Camera nhận diện: WebView chạy MediaPipe, React Native nhận các điểm khung xương.
+// Mặc định là một bàn tay (21 điểm → 63 đặc trưng). Có onBodyFrame thì chuyển sang khung xương thân trên + hai tay.
 import { useCameraPermissions, useMicrophonePermissions } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
+import { assignHands, type BodyFrame, type Point } from "../lib/bodyFeatures";
 import { ClapDetector } from "../lib/clap";
 import { normalizeLandmarks } from "../lib/features";
 import { t } from "../lib/i18n";
@@ -17,7 +19,9 @@ type Props = {
   active: boolean;
   facing: Facing;
   // Gọi mỗi khung hình: đặc trưng 63 số, hoặc null nếu không thấy tay
-  onFeatures: (features: Float64Array | null, info: FrameInfo) => void;
+  onFeatures?: (features: Float64Array | null, info: FrameInfo) => void;
+  // Chế độ động tác: gọi mỗi khung hình với thân + hai tay, hoặc null nếu không thấy người. t: thời điểm (ms).
+  onBodyFrame?: (frame: BodyFrame | null, t: number, aspect: number) => void;
   // Có truyền thì bật micro để nghe "vỗ tay 2 lần" (âm thanh không được ghi lại hay gửi đi)
   onClap?: () => void;
   style?: StyleProp<ViewStyle>;
@@ -28,10 +32,12 @@ type TrackerMessage =
   | { type: "camera"; facing: Facing }
   | { type: "error"; message: string }
   | { type: "frame"; ms: number; aspect: number; left: boolean; lm: number[][] | null }
+  | { type: "bodyReady" }
+  | { type: "body"; t: number; aspect: number; body: Point[] | null; hands: Point[][] }
   | { type: "audio"; blockMs: number; blocks: [number, number][] }
   | { type: "micError"; message: string };
 
-export function HandCamera({ active, facing, onFeatures, onClap, style }: Props) {
+export function HandCamera({ active, facing, onFeatures, onBodyFrame, onClap, style }: Props) {
   const [permission, requestPermission] = useCameraPermissions();
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +45,10 @@ export function HandCamera({ active, facing, onFeatures, onClap, style }: Props)
   const webview = useRef<WebView<object>>(null);
   const onFeaturesRef = useRef(onFeatures);
   onFeaturesRef.current = onFeatures;
+  const onBodyFrameRef = useRef(onBodyFrame);
+  onBodyFrameRef.current = onBodyFrame;
+  const wantsBody = !!onBodyFrame;
+  const [bodyReady, setBodyReady] = useState(false);
   const onClapRef = useRef(onClap);
   onClapRef.current = onClap;
   const clap = useRef({ detector: new ClapDetector(), t: 0 });
@@ -59,13 +69,18 @@ export function HandCamera({ active, facing, onFeatures, onClap, style }: Props)
     if (permission && !permission.granted && permission.canAskAgain) requestPermission();
   }, [permission, requestPermission]);
 
+  useEffect(() => {
+    if (!ready) return;
+    webview.current?.injectJavaScript(`window.handspeak && window.handspeak.setBody(${wantsBody}); true;`);
+  }, [ready, wantsBody]);
+
   // Gửi trạng thái bật/tắt và camera trước/sau xuống WebView
   useEffect(() => {
     if (!ready) return;
     webview.current?.injectJavaScript(
       `window.handspeak && (window.handspeak.setFacing(${JSON.stringify(facing)}), window.handspeak.setActive(${active})); true;`,
     );
-    if (!active) onFeaturesRef.current(null, { detectMs: 0 });
+    if (!active) onFeaturesRef.current?.(null, { detectMs: 0 });
   }, [ready, active, facing]);
 
   function onMessage(e: WebViewMessageEvent) {
@@ -78,6 +93,11 @@ export function HandCamera({ active, facing, onFeatures, onClap, style }: Props)
     if (msg.type === "ready") {
       setReady(true);
       setError(null);
+    } else if (msg.type === "bodyReady") {
+      setBodyReady(true);
+    } else if (msg.type === "body") {
+      const { t: at, aspect, body, hands } = msg;
+      onBodyFrameRef.current?.(body && { t: at, body, hands: assignHands(body, hands, aspect) }, at, aspect);
     } else if (msg.type === "camera") {
       setError(null);
     } else if (msg.type === "error") {
@@ -104,7 +124,7 @@ export function HandCamera({ active, facing, onFeatures, onClap, style }: Props)
           features = null;
         }
       }
-      onFeaturesRef.current(features, { detectMs: msg.ms });
+      onFeaturesRef.current?.(features, { detectMs: msg.ms });
     }
   }
 
@@ -139,7 +159,7 @@ export function HandCamera({ active, facing, onFeatures, onClap, style }: Props)
           androidLayerType="hardware"
         />
       )}
-      {(!ready || error) && (
+      {(!ready || error || (wantsBody && !bodyReady)) && (
         <View style={styles.overlay} pointerEvents="none">
           {error ? (
             <Text style={[styles.note, { color: colors.danger }]}>

@@ -12,6 +12,16 @@ Camera → MediaPipe Hand Landmarker (WASM trong WebView) → 21 điểm (x, y, 
        → giữ yên 0,45 giây → chốt chữ (hạ tay để cách từ) → "Hoàn thiện câu": AI viết thành câu → đọc to
 ```
 
+Hai chế độ ở màn Camera:
+
+- **Chữ cái**: hình một bàn tay đứng yên (sơ đồ trên).
+- **Động tác**: cho ký hiệu cần cả thân người. Lấy khung xương vai–khuỷu–cổ tay + hai bàn tay, tự cắt từ lúc giơ tay đến lúc hạ tay, rồi so với các động tác bạn đã dạy trong Studio (3 lần làm mẫu là dùng được, không cần huấn luyện). Cách làm và số liệu: `training/REPORT_BODY.md`.
+
+```
+Camera → Pose + Hand Landmarker → giơ tay … hạ tay = 1 đoạn → 1.440 số (bodyFeatures.ts)
+       → bộ mã hoá (motion.ts) → ký hiệu đã dạy giống nhất, hoặc từ chối nếu chưa được dạy
+```
+
 - `mobile/src/vision/` — WebView chạy MediaPipe (Expo Go không cho thêm module native), gửi landmark về React Native.
 - `mobile/src/lib/` — chuẩn hoá đặc trưng, MLP, theo dõi "giữ yên để chốt", dịch (MyMemory), **trainer** (huấn luyện MLP thuần TypeScript trên máy).
 - `mobile/src/ai/` — DeepSeek: viết câu hoàn chỉnh, tóm tắt ghi chú; `useAssistant` gom cả luồng.
@@ -24,7 +34,7 @@ Camera → MediaPipe Hand Landmarker (WASM trong WebView) → 21 điểm (x, y, 
 | --- | --- |
 | **Camera** | Chỉ cần đánh vần vài từ khoá (hạ tay để cách từ, bấm nút xoá để xoá một ký tự, giữ nút xoá để xoá hết) rồi bấm **Hoàn thiện câu** hoặc vỗ tay 2 lần: AI tự dùng hội thoại gần đây và ghi chú cũ liên quan (vd "2 ngày trước bị tai nạn") để viết thành câu mượt, bằng ngôn ngữ chọn trong Cài đặt. Câu trả lời ghi rõ dựa trên ghi chú nào; chạm vào ghi chú để bỏ nó ra và viết lại. Ghi chú bị chặn không bao giờ được gửi; muốn được hỏi trước mỗi lần thì bật "Hỏi trước khi AI dùng ghi chú cũ" trong Cài đặt. Bấm "Đọc to" để đọc; AI tự tóm tắt điều đáng nhớ vào Ghi chú. |
 | **Ghi chú** | Các thông tin AI đã tóm tắt, chia theo nhóm (sức khoẻ, sự kiện, người…). Chỉ để xem; nhấn giữ để chặn hoặc xoá. |
-| **Studio** | 1) Tạo ký hiệu riêng (chữ, từ hoặc cả câu) và ghi mẫu bằng camera; thêm mẫu tay của bạn cho chữ A–Z. 2) Huấn luyện ngay trên máy, xem biểu đồ loss/độ chính xác. 3) Thử trực tiếp, chọn model đang dùng, xuất/nhập model. |
+| **Studio** | 1) Tạo ký hiệu riêng (chữ, từ hoặc cả câu) và ghi mẫu bằng camera; thêm mẫu tay của bạn cho chữ A–Z. 2) Huấn luyện ngay trên máy, xem biểu đồ loss/độ chính xác. 3) Thử trực tiếp, chọn model đang dùng, xuất/nhập model. Mục **Động tác** (ở tab Dữ liệu): dựng điện thoại, bấm Bắt đầu, mỗi lần giơ tay → hạ tay là một mẫu. |
 | **Cài đặt** | Ngôn ngữ giao diện, ngôn ngữ AI trả lời, bật/tắt tự ghi nhớ, xoá dữ liệu. |
 
 ## Chạy app
@@ -48,6 +58,7 @@ Mở **Expo Go** trên điện thoại (cùng mạng Wi‑Fi) và quét mã QR. 
 
 - `mobile/src/assets/model.json` — model gốc A–Z (MLP, định dạng do `training/train.py` xuất).
 - `mobile/src/assets/base_samples.json` — 60 mẫu landmark/chữ, dùng khi người dùng train model cá nhân trong Studio (`python training/make_base_samples.py --data <file.csv>...`).
+- `mobile/src/assets/body_encoder.json` — bộ mã hoá động tác, train bằng `training/train_body.py` trên keypoints của [INCLUDE](https://doi.org/10.1145/3394171.3413528) do [SRTH-INCLUDE](https://github.com/nimratbahia/SRTH-INCLUDE) trích (CC BY 4.0).
 - Train lại model gốc bằng Python: xem `training/` (`extract_landmarks.py`, `train.py`, `make_base_samples.py`, `train_colab.ipynb`). Nguồn dữ liệu, giấy phép và độ chính xác của model hiện tại: `training/REPORT.md`.
 
 ## Kiểm tra

@@ -1,0 +1,143 @@
+// Nhận diện ký hiệu ĐỘNG (dùng cả thân người): cắt đoạn → mã hoá → tìm ký hiệu đã dạy giống nhất.
+// Bộ mã hoá do training/train_body.py train sẵn; dạy ký hiệu mới chỉ là lưu vài mẫu, không phải train lại.
+import { BODY_FEATURE_VERSION, handsRaised, type BodyFrame } from "./bodyFeatures";
+
+export type EncoderJson = {
+  id: string;
+  body_feature_version: number;
+  clip: number;
+  mean: number[];
+  scale: number[];
+  background_int8: string; // dấu vân tay của các từ nền, mỗi từ một hàng
+  layers: { in: number; out: number; weights_int8: string; scale: number[]; bias: number[] }[];
+};
+
+function normalize(v: Float64Array): Float64Array {
+  let sum = 0;
+  for (const x of v) sum += x * x;
+  const n = Math.max(Math.sqrt(sum), 1e-9);
+  return v.map((x) => x / n);
+}
+
+const decodeInt8 = (b64: string) => Int8Array.from(atob(b64), (c) => c.charCodeAt(0));
+
+const dot = (a: ArrayLike<number>, b: ArrayLike<number>) => {
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += a[i] * b[i];
+  return sum;
+};
+
+export class BodyEncoder {
+  private background: Float64Array[];
+  private layers: { out: number; w: Int8Array; scale: number[]; bias: number[] }[];
+
+  readonly id: string;
+
+  constructor(private model: EncoderJson) {
+    if (model.body_feature_version !== BODY_FEATURE_VERSION) throw new Error("bộ mã hoá động tác khác phiên bản đặc trưng");
+    this.id = model.id;
+    this.layers = model.layers.map((l) => ({
+      out: l.out,
+      w: decodeInt8(l.weights_int8),
+      scale: l.scale,
+      bias: l.bias,
+    }));
+    const size = this.layers[this.layers.length - 1].out;
+    const back = decodeInt8(model.background_int8);
+    this.background = Array.from({ length: back.length / size }, (_, i) =>
+      normalize(Float64Array.from(back.subarray(i * size, (i + 1) * size))),
+    );
+  }
+
+  // Trả về "dấu vân tay" dài 1 của động tác.
+  embed(features: ArrayLike<number>): Float64Array {
+    const { mean, scale, clip } = this.model;
+    let h = Float64Array.from(features, (v, i) => Math.min(Math.max((v - mean[i]) / scale[i], -clip), clip));
+    for (const { out, w, scale: s, bias } of this.layers) {
+      const next = new Float64Array(out);
+      for (let i = 0; i < h.length; i++) {
+        const hi = h[i];
+        if (hi === 0) continue;
+        const off = i * out;
+        for (let j = 0; j < out; j++) next[j] += hi * w[off + j];
+      }
+      for (let j = 0; j < out; j++) next[j] = Math.max(next[j] * s[j] + bias[j], 0);
+      h = next;
+    }
+    return normalize(h);
+  }
+
+  // Độ giống với từ nền gần nhất: động tác đã dạy phải giống hơn mức này mới được nhận.
+  backgroundSimilarity(embedding: ArrayLike<number>): number {
+    return Math.max(...this.background.map((b) => dot(b, embedding)));
+  }
+}
+
+export type MotionMatch = { label: string; similarity: number };
+
+export class MotionMatcher {
+  private prototypes: { label: string; v: Float64Array }[];
+
+  constructor(
+    private encoder: BodyEncoder,
+    samples: { label: string; embedding: ArrayLike<number> }[],
+  ) {
+    const sums = new Map<string, Float64Array>();
+    for (const s of samples) {
+      const sum = sums.get(s.label) ?? new Float64Array(s.embedding.length);
+      for (let i = 0; i < sum.length; i++) sum[i] += s.embedding[i];
+      sums.set(s.label, sum);
+    }
+    this.prototypes = [...sums].map(([label, v]) => ({ label, v: normalize(v) }));
+  }
+
+  // Ký hiệu đã dạy giống nhất, hoặc null nếu động tác giống một từ nền hơn (tức là chưa được dạy).
+  match(features: ArrayLike<number>): MotionMatch | null {
+    const e = this.encoder.embed(features);
+    let best: MotionMatch | null = null;
+    for (const { label, v } of this.prototypes) {
+      const similarity = dot(v, e);
+      if (!best || similarity > best.similarity) best = { label, similarity };
+    }
+    return best && best.similarity > this.encoder.backgroundSimilarity(e) ? best : null;
+  }
+}
+
+export const END_MS = 350; // tay hạ xuống lâu hơn mức này thì kết thúc động tác
+export const MIN_MOTION_MS = 300;
+export const MAX_MOTION_MS = 8000; // giơ tay lâu hơn thế thì không phải một ký hiệu → bỏ, chờ hạ tay
+
+// Tự cắt luồng khung hình thành từng động tác: bắt đầu khi giơ tay, kết thúc khi hạ tay — không cần bấm nút.
+export class MotionSegmenter {
+  private frames: BodyFrame[] = [];
+  private lastRaised = 0;
+  private tooLong = false;
+
+  get recording() {
+    return this.frames.length > 0 && !this.tooLong;
+  }
+
+  reset() {
+    this.frames = [];
+    this.tooLong = false;
+  }
+
+  // frame = null: không thấy người. Trả về cả đoạn đúng một lần, khi động tác vừa xong.
+  update(frame: BodyFrame | null, now: number, aspect: number): BodyFrame[] | null {
+    const raised = !!frame && handsRaised(frame.body, aspect);
+    if (raised) {
+      this.lastRaised = now;
+      this.frames.push(frame);
+      if (now - this.frames[0].t > MAX_MOTION_MS) {
+        this.tooLong = true;
+        this.frames = [frame]; // giữ một khung để biết tay vẫn đang giơ, không tích thêm bộ nhớ
+      }
+      return null;
+    }
+    if (!this.frames.length || now - this.lastRaised < END_MS) return null;
+    const done = this.frames;
+    const ok = !this.tooLong && this.lastRaised - done[0].t >= MIN_MOTION_MS;
+    this.reset();
+    return ok ? done : null;
+  }
+}
