@@ -28,7 +28,7 @@ vi.stubGlobal("speechSynthesis", {
 });
 
 const vi_ = findLanguage("vi");
-const key = "v|eleven_flash_v2_5|vi|Xin chào";
+const key = "v|eleven_v4|vi|Xin chào";
 const ok = () => vi.fn(async () => ({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(4) }));
 
 beforeEach(async () => {

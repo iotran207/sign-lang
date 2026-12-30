@@ -6,8 +6,10 @@ import { clearAudio, getAudio, putAudio } from "../db";
 import { keys } from "../state/keys";
 import type { Language } from "./translate";
 
-const MODEL_ID = "eleven_flash_v2_5"; // nhanh và hỗ trợ tiếng Việt
-export const FETCH_TIMEOUT_MS = 4_000;
+// Eleven v4 đọc diễn cảm nhất nhưng chậm: câu ngắn khoảng 1,6 giây, câu dài 3,7 giây. eleven_v4_turbo nhanh gần gấp đôi,
+// eleven_flash_v2_5 chỉ 0,3 giây (đo 30/12/2026).
+const MODEL_ID = "eleven_v4";
+export const FETCH_TIMEOUT_MS = 8_000;
 export const START_TIMEOUT_MS = 3_000;
 const PITCH = 1.25;
 
@@ -22,7 +24,7 @@ async function elevenLabs(text: string, language: Language): Promise<Blob> {
     const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_64`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "xi-api-key": apiKey },
-      body: JSON.stringify({ text, model_id: MODEL_ID, language_code: language.code, voice_settings: { stability: 0.4 } }),
+      body: JSON.stringify({ text, model_id: MODEL_ID, language_code: language.code, voice_settings: { stability: 0.5, similarity_boost: 0.75 } }),
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`ElevenLabs HTTP ${res.status}`);
