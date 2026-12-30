@@ -6,3 +6,4 @@ node_modules/
 training/hand_landmarker.task
 data/
 .DS_Store
+mascot/build/

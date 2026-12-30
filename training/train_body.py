@@ -281,7 +281,7 @@ def export(scaler, clf, back, path, words=None):
     if words:  # có tên từ → giữ cả lớp cuối để app nhận sẵn các từ này
         model |= {"words": words, "output": output}
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(model, ensure_ascii=False, separators=(",", ":")))
+    path.write_text(json.dumps(model, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"Đã xuất → {path} ({path.stat().st_size / 1024:.0f} KB)")
 
 
@@ -289,7 +289,7 @@ class JsonEncoder:
     """Chạy model đã xuất bằng numpy, giống BodyEncoder trong app."""
 
     def __init__(self, path):
-        m = json.loads(Path(path).read_text())
+        m = json.loads(Path(path).read_text(encoding="utf-8"))
         self.mean, self.scale, self.clip = np.array(m["mean"]), np.array(m["scale"]), m["clip"]
         self.layers = [unpack_layer(v) for v in m["layers"]]
         self.words = m.get("words")
