@@ -79,5 +79,12 @@ window.shot=async i=>{const b=await(await fetch("/m/"+String(i).padStart(4,"0")+
   mouth.geometry.dispose();const m=f.smile*.06;mouth.geometry=new THREE.TubeGeometry(new THREE.CatmullRomCurve3([-1,-.5,0,.5,1].map(u=>{const x=u*.075,y=.4+m*(u*u-.4);return V(x,y,Z(x,y)+.024)})),24,.017,12);
   R.render(sc,cam);cx.drawImage(R.domElement,0,0);
   const l=motion.label[i];if(l){cx.font="800 46px Inter, sans-serif";cx.textAlign="center";const t=l+(motion.q&&i>N-28?"?":""),w=cx.measureText(t).width;cx.fillStyle="#33261d";cx.beginPath();cx.roundRect(W/2-w/2-32,H-92,w+64,70,35);cx.fill();cx.fillStyle="#fff";cx.fillText(t,W/2,H-41)}return cv.toDataURL("image/jpeg",.93)};
-const cv=document.createElement("canvas");cv.width=W;cv.height=H;const cx=cv.getContext("2d");window.ready=true;
+const cv=document.createElement("canvas");cv.width=W;cv.height=H;const cx=cv.getContext("2d");
+// Mặt, mắt, miệng, túi cho bản chạy trực tiếp trong app (export_app.py)
+window.parts=()=>{const smile=u=>{const x=u*.075,y=.4+.055*(u*u-.4);return V(x,y,Z(x,y)+.024)};mouth.geometry=new THREE.TubeGeometry(new THREE.CatmullRomCurve3([-1,-.5,0,.5,1].map(smile)),16,.019,8);
+ root.updateMatrixWorld(true);const o=[],n0=V(),p0=V(),take=(m,part)=>{const g=m.geometry,P=g.attributes.position,Q=g.attributes.normal,nm=new THREE.Matrix3().getNormalMatrix(m.matrixWorld),pos=[],nor=[];
+  for(let i=0;i<P.count;i++){p0.fromBufferAttribute(P,i).applyMatrix4(m.matrixWorld);n0.fromBufferAttribute(Q,i).applyMatrix3(nm).normalize();pos.push(p0.x,p0.y,p0.z);nor.push(n0.x,n0.y,n0.z)}
+  const c=m.material.color;o.push({part,color:[c.r,c.g,c.b],pos,nor,idx:g.index?Array.from(g.index.array):[...Array(P.count).keys()]})};
+ bag0.traverse(m=>m.isMesh&&take(m,"bag"));take(face0.children.find(m=>m.isMesh),"face");eyes.forEach(e=>e.traverse(m=>m.isMesh&&take(m,"eye")));take(mouth,"mouth");return o};
+window.ready=true;
 </script>

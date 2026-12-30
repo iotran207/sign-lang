@@ -1,6 +1,6 @@
 # Linh vật ký ngôn ngữ ký hiệu (thử nghiệm)
 
-Nhân vật 3D ký lại chuyển động của người thật. Câu mẫu: "Chào cô giáo, xin lỗi, (em) ốm đau" → [`demo.mp4`](demo.mp4). Chưa nối vào app.
+Nhân vật 3D ký lại chuyển động của người thật. Câu mẫu: "Chào cô giáo, xin lỗi, (em) ốm đau" → [`demo.mp4`](demo.mp4). Phần ký này chưa nối vào app.
 
 ```
 video người ký → extract_motion.py → retarget.html (gắn vào dáng linh vật) → contact.py (hai tay chạm nhau)
@@ -19,6 +19,17 @@ python mascot/build.py               # cả video, vài phút
 ```
 
 Câu khác: `python -X utf8 mascot/extract_motion.py "từ 1=video1.mp4" "từ 2=video2.mp4"` rồi chạy lại `build.py`.
+
+## Linh vật trong app
+
+Linh vật đứng trên tấm phụ đề là cùng nhân vật này, nặn một lần rồi gắn khớp để vẽ trực tiếp. Sửa hình dáng xong thì xuất lại:
+
+```bash
+pip install fast-simplification
+python mascot/export_app.py          # ghi app/src/scene/mascotModel.ts
+```
+
+Cử động theo trạng thái (chào, nghe, nghĩ, nói, vui) nằm ở `POSES` trong `app/src/scene/engine.js`; vải và hoạ tiết ở `app/src/scene/shaders.ts`.
 
 ## Sửa ở đâu
 

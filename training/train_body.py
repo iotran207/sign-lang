@@ -11,7 +11,7 @@ CC BY 4.0, do SRTH-INCLUDE trích bằng đúng MediaPipe Pose + Hand mà app d�
 App KHÔNG dùng 262 từ Ấn Độ đó. Mạng được train để phân loại chúng, rồi bỏ lớp cuối: đầu ra lớp ẩn
 là "dấu vân tay" 128 số của một động tác. 262 từ chỉ còn làm nền so sánh: động tác giống một từ nền hơn
 mọi ký hiệu đã dạy thì bị từ chối. Người dùng làm mẫu vài lần cho ký hiệu của mình (VSL hay
-bất kỳ), app lấy trung bình dấu vân tay và nhận diện bằng cách tìm cái gần nhất (mobile/src/lib/motion.ts).
+bất kỳ), app lấy trung bình dấu vân tay và nhận diện bằng cách tìm cái gần nhất (app/src/lib/motion.ts).
 """
 
 import argparse
@@ -119,9 +119,12 @@ def clip_views(args):
     return make_views(*to_clip(xy), np.arange(len(xy), dtype=float), np.random.default_rng(seed))
 
 
-def fit(F, words, hidden=HIDDEN, cols=slice(None)):
+def fit(F, words, hidden=HIDDEN, cols=slice(None), extra=None):
+    """extra: (X, y) mẫu train thêm, đã là vector đặc trưng (vd góc quay khác)."""
     X = F[:, :VIEWS][:, :, cols]
     X, y = X.reshape(-1, X.shape[-1]), np.repeat(words, VIEWS)
+    if extra is not None:
+        X, y = np.concatenate([X, extra[0]]), np.concatenate([y, extra[1]])
     scaler = StandardScaler().fit(X)
     clf = MLPClassifier(hidden, alpha=1e-2, batch_size=256, max_iter=14, random_state=0)
     with warnings.catch_warnings():

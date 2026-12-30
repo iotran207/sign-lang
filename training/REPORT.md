@@ -54,7 +54,7 @@ Lệnh đã chạy:
 
 ```bash
 python training/train.py --data data/sources/demo.csv data/sources/utec.csv \
-    --try-hidden 256,128 128,64 --compare <model cũ> --output mobile/src/assets/model.json
+    --try-hidden 256,128 128,64 --compare <model cũ> --output app/src/assets/model.json
 python training/make_base_samples.py --data data/sources/demo.csv data/sources/utec.csv
 python training/tests/make_parity_fixture.py
 ```
@@ -88,6 +88,44 @@ Không có lần chạy “train trên UTEC, test trên UTEC” vì đó chính 
 
 Trước khi lọc hướng tay, split ngẫu nhiên đạt 97,5% nhưng train trên demo rồi test trên UTEC chỉ đạt 61,8%, và train trên UTEC rồi test trên demo chỉ đạt 30,4%.
 
+### Độ chính xác từng ký tự (chạy lại 12/2026)
+
+Tạo bằng `train.py --hidden 256 128 --report-csv training/per_letter.csv` trên cùng dữ liệu và bộ lọc. File CSV có thêm F1 và kết quả khi giữ lại nguồn demo.
+
+- **Đúng** (recall): trong các mẫu của chữ đó, model đoán đúng bao nhiêu. **Tin được** (precision): khi model báo chữ đó thì đúng bao nhiêu.
+- **Người quen**: split ngẫu nhiên, người trong tập test có thể đã có trong tập train nên số cao. **Người lạ**: train trên demo, test trên UTEC; sát thực tế hơn. J và Z không có trong UTEC.
+- Lần chạy lại này được 98,1% (người quen) và 67,9% (người lạ), lệch nhẹ so với 98,7% và 68,4% ở các bảng trên; có thể do phiên bản thư viện khác. Model trong app không thay đổi.
+- Đây là số đo trên ảnh có sẵn, chưa phải trên điện thoại thật.
+
+| Chữ | Người quen: đúng | tin được | số mẫu | Người lạ: đúng | tin được | số mẫu | Người lạ hay nhầm thành |
+|---|---|---|---|---|---|---|---|
+| A | 100,0% | 100,0% | 80 | 85,5% | 100,0% | 83 | O (7) |
+| B | 100,0% | 100,0% | 40 | 100,0% | 100,0% | 93 | – |
+| C | 100,0% | 100,0% | 47 | 33,3% | 56,6% | 90 | O (32) |
+| D | 100,0% | 98,8% | 80 | 42,0% | 72,5% | 88 | Z (51) |
+| E | 94,9% | 97,4% | 39 | 29,0% | 100,0% | 93 | M (56) |
+| F | 100,0% | 100,0% | 47 | 100,0% | 100,0% | 100 | – |
+| G | 100,0% | 96,0% | 48 | 31,0% | 67,4% | 100 | P (69) |
+| H | 100,0% | 96,3% | 52 | 54,6% | 100,0% | 86 | U (20) |
+| I | 100,0% | 97,1% | 34 | 94,6% | 74,4% | 92 | O (5) |
+| J | 98,1% | 100,0% | 53 | – | – | – | – |
+| K | 97,7% | 100,0% | 43 | 100,0% | 90,6% | 97 | – |
+| L | 98,3% | 100,0% | 60 | 100,0% | 100,0% | 100 | – |
+| M | 100,0% | 94,7% | 72 | 64,6% | 41,9% | 96 | S (20) |
+| N | 91,1% | 100,0% | 45 | 66,7% | 64,6% | 93 | T (23) |
+| O | 100,0% | 98,2% | 56 | 75,0% | 60,5% | 92 | J (21) |
+| P | 97,9% | 95,9% | 48 | 38,1% | 34,9% | 97 | C (23) |
+| Q | 95,8% | 100,0% | 48 | 78,3% | 91,6% | 97 | I (21) |
+| R | 100,0% | 98,0% | 49 | 38,1% | 56,9% | 97 | U (60) |
+| S | 96,8% | 96,8% | 62 | 95,0% | 66,2% | 99 | M (5) |
+| T | 96,0% | 98,0% | 50 | 40,0% | 60,6% | 100 | N (21) |
+| U | 97,7% | 97,7% | 43 | 84,5% | 44,8% | 97 | R (15) |
+| V | 97,6% | 100,0% | 41 | 69,0% | 100,0% | 87 | U (21) |
+| W | 100,0% | 100,0% | 36 | 100,0% | 97,8% | 89 | – |
+| X | 97,9% | 88,5% | 47 | 5,6% | 35,7% | 90 | Z (84) |
+| Y | 100,0% | 100,0% | 46 | 100,0% | 100,0% | 98 | – |
+| Z | 76,9% | 100,0% | 26 | – | – | – | – |
+
 ### Các cặp còn nhầm và nhận xét
 
 - **H↔K**: đã khắc phục. Nhờ lọc hướng tay, model học được H chĩa ngang và K dựng đứng. Muốn app nhận đúng, người dùng cần ra dấu H với các ngón chĩa ngang.
@@ -101,4 +139,4 @@ Trước khi lọc hướng tay, split ngẫu nhiên đạt 97,5% nhưng train t
 ## Kiểm tra
 
 - `pytest -q training/tests`: 7 test đều qua, gồm test mới cho lật gương và augment.
-- `cd mobile && npm run typecheck && npm test`: typecheck sạch, 27/27 test qua. Fixture parity đã được tạo lại cho model mới.
+- `cd app && npm run typecheck && npm test`: typecheck sạch, 27/27 test qua. Fixture parity đã được tạo lại cho model mới.

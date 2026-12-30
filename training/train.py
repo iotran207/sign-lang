@@ -1,6 +1,6 @@
 """Train MLP nhận diện ký hiệu từ CSV đặc trưng và xuất model cho app.
 
-    python training/train.py --data data/landmarks.csv --output mobile/src/assets/model.json
+    python training/train.py --data data/landmarks.csv --output app/src/assets/model.json
 
 Có thể truyền nhiều file CSV cho --data (ví dụ dữ liệu Kaggle + dữ liệu tự thu). Mỗi file
 được coi là một "nguồn": ngoài split ngẫu nhiên, script còn đánh giá theo nguồn (train trên
@@ -9,19 +9,20 @@ các nguồn khác, test trên nguồn bị giữ lại) để ước lượng �
 Thử nhiều kiến trúc và so với model đang dùng:
 
     python training/train.py --data data/sources/*.csv --try-hidden 256,128 128,64 \\
-        --compare mobile/src/assets/model.json
+        --compare app/src/assets/model.json
 
 Model xuất ra được train trên toàn bộ dữ liệu với kiến trúc tốt nhất.
 """
 
 import argparse
+import csv
 import json
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
-from sklearn.metrics import classification_report, confusion_matrix
+from sklearn.metrics import classification_report, confusion_matrix, precision_recall_fscore_support
 from sklearn.model_selection import train_test_split
 from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
@@ -185,6 +186,19 @@ def print_report(classes, y_true, y_pred):
         print(f"{label:>3}" + " ".join(f"{v:>3}" for v in row))
 
 
+def letter_rows(split, y_true, y_pred):
+    """Kết quả từng ký tự: split, label, precision, recall, f1, số mẫu, chữ hay bị đoán nhầm thành."""
+    labels = sorted(set(y_true))
+    scores = zip(labels, *precision_recall_fscore_support(y_true, y_pred, labels=labels, zero_division=0))
+    rows = []
+    for label, p, r, f1, n in scores:
+        wrong = y_pred[(y_true == label) & (y_pred != label)]
+        names, counts = np.unique(wrong, return_counts=True)
+        worst = f"{names[counts.argmax()]} ({counts.max()})" if len(wrong) else ""
+        rows.append([split, label, f"{p:.4f}", f"{r:.4f}", f"{f1:.4f}", int(n), worst])
+    return rows
+
+
 def export_model(scaler, clf, path):
     model = {
         "feature_version": FEATURE_VERSION,
@@ -206,12 +220,13 @@ def export_model(scaler, clf, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", nargs="+", default=["data/landmarks.csv"])
-    parser.add_argument("--output", default="mobile/src/assets/model.json")
+    parser.add_argument("--output", default="app/src/assets/model.json")
     parser.add_argument("--augment", type=int, default=2, help="số bản sao augment cho mỗi mẫu train")
     parser.add_argument("--hidden", type=int, nargs="+", default=[128, 64])
     parser.add_argument("--try-hidden", nargs="+", default=None, metavar="256,128",
                         help="thử nhiều kiến trúc, chọn cái tốt nhất (thay cho --hidden)")
     parser.add_argument("--compare", default=None, help="model.json cũ để so sánh trên cùng tập test")
+    parser.add_argument("--report-csv", default=None, help="ghi kết quả từng ký tự (kiến trúc được chọn) ra file CSV")
     parser.add_argument("--no-orientation-filter", action="store_true",
                         help="giữ cả các mẫu có hướng tay bất thường (xem ORIENTATION_RANGES)")
     parser.add_argument("--seed", type=int, default=42)
@@ -264,6 +279,7 @@ def main():
                 model = Pipeline(*fit(X[~held], y[~held], hidden, args.augment, args.seed))
                 r = evaluate(model, X[test], y[test])
                 results[tuple(hidden)].setdefault("by_source", []).append(r["acc"])
+                results[tuple(hidden)].setdefault("rows", []).extend(letter_rows(f"giu_lai_{s}", y[test], r["pred"]))
                 print(f"    {hidden}: {fmt(r)}")
 
     def score(h):
@@ -274,6 +290,12 @@ def main():
     print(f"\nKiến trúc chọn: {list(best)}")
     print(f"\nChi tiết split ngẫu nhiên với {list(best)}:\n")
     print_report(results[best]["model"].classes_, y_test, results[best]["random"]["pred"])
+
+    if args.report_csv:
+        rows = letter_rows("ngau_nhien", y_test, results[best]["random"]["pred"]) + results[best].get("rows", [])
+        with open(args.report_csv, "w", newline="", encoding="utf-8") as f:
+            csv.writer(f).writerows([["split", "label", "precision", "recall", "f1", "samples", "most_confused_with"], *rows])
+        print(f"Đã ghi kết quả từng ký tự → {args.report_csv}")
 
     print("\nTrain model cuối trên toàn bộ dữ liệu ...")
     scaler, clf = fit(X, y, list(best), args.augment, args.seed)

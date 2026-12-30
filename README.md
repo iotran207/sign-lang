@@ -1,70 +1,87 @@
-# ✋ HandSpeak — ứng dụng điện thoại dịch ngôn ngữ ký hiệu tay
+# ✋ HandSpeak: dịch ngôn ngữ ký hiệu tay thành lời nói
 
-App Android/iOS (Expo, chạy bằng **Expo Go**) nhận diện ký hiệu tay bằng camera, có **Studio** để người dùng tự dạy ký hiệu riêng và **trợ thủ AI** (DeepSeek) viết lại câu cho mượt, dựa trên các ghi chú AI tự tóm tắt từ những gì người dùng đã nói.
+App nhận diện chữ cái ký hiệu tay (ASL) và **995 từ ký hiệu Việt Nam** (bản thử nghiệm) bằng camera, **trợ thủ AI** viết lại thành câu tiếng Việt cho mượt rồi đọc to. Một bộ mã web (React + Vite) dùng chung cho mọi nền tảng: bản web đã chạy trên máy tính; bản Android (Capacitor) và Windows (Electron) đang làm.
 
-Phần nhận diện và huấn luyện chạy **ngay trên điện thoại** (không có server riêng, hình ảnh không rời máy). Chỉ bước viết câu/tóm tắt ghi chú gọi DeepSeek API, và chỉ gửi chữ.
+> **Đang viết lại giao diện.** Màn chính đã xong; màn Dạy ký hiệu và Ghi chú chưa chuyển sang. Trạng thái và việc còn thiếu: [HANDOFF.md](HANDOFF.md).
+
+Phần nhận diện chạy **ngay trên máy người dùng** (không có server riêng, hình ảnh không rời máy). Chỉ bước viết câu/tóm tắt ghi chú gọi DeepSeek API và chỉ gửi chữ; giọng đọc ElevenLabs nhận câu cần đọc.
 
 ## Cách hoạt động
 
 ```
-Camera → MediaPipe Hand Landmarker (WASM trong WebView) → 21 điểm (x, y, z)
+Camera → MediaPipe Hand Landmarker (WASM trong Web Worker) → 21 điểm (x, y, z)
        → chuẩn hoá 63 số (features.ts) → MLP (classifier.ts) → ký hiệu + độ tin cậy
-       → giữ yên 0,45 giây → chốt chữ (hạ tay để cách từ) → "Hoàn thiện câu": AI viết thành câu → đọc to
+       → giữ yên 0,45 giây → chốt chữ (hạ tay để cách từ) → "Nói giúp mình": AI viết thành câu → đọc to
 ```
 
-Hai chế độ ở màn Camera:
+Nút ở trên cùng màn chính chọn cách ký:
 
 - **Chữ cái**: hình một bàn tay đứng yên (sơ đồ trên).
-- **Động tác**: cho ký hiệu cần cả thân người. Lấy khung xương vai–khuỷu–cổ tay + hai bàn tay, tự cắt từ lúc giơ tay đến lúc hạ tay, rồi nhận ra một trong **995 từ VSL có sẵn** (bản thử nghiệm) hoặc động tác bạn tự dạy trong Studio (3 lần làm mẫu là dùng được, không cần huấn luyện). Khi chưa chắc, app đưa 3 gợi ý để chạm chọn. Số liệu và hạn chế: `training/REPORT_VSL.md`; cách làm: `training/REPORT_BODY.md`.
+- **Động tác**: ký cả từ bằng tay, cánh tay và thân người. Giơ tay ký một từ rồi hạ tay; chắc thì app tự điền, chưa chắc thì đưa 3 gợi ý để chạm chọn. Số liệu và hạn chế: `training/REPORT_VSL.md`; cách làm: `training/REPORT_BODY.md`.
 
 ```
-Camera → Pose + Hand Landmarker → giơ tay … hạ tay = 1 đoạn → 1.440 số (bodyFeatures.ts)
-       → model (motion.ts) → từ có sẵn + ký hiệu đã dạy → tự điền nếu rất chắc, không thì 3 gợi ý
+Camera → Pose + Hand Landmarker → giơ tay … hạ tay = 1 đoạn → 1.440 số (bodyFeatures.ts) → MLP (motion.ts) → từ
 ```
 
-- `mobile/src/vision/` — WebView chạy MediaPipe (Expo Go không cho thêm module native), gửi landmark về React Native.
-- `mobile/src/lib/` — chuẩn hoá đặc trưng, MLP, theo dõi "giữ yên để chốt", dịch (MyMemory), **trainer** (huấn luyện MLP thuần TypeScript trên máy).
-- `mobile/src/ai/` — DeepSeek: viết câu hoàn chỉnh, tóm tắt ghi chú; `useAssistant` gom cả luồng.
-- `mobile/src/memory/retrieve.ts` — tìm ghi chú liên quan **trên máy** (bỏ dấu, so khớp từ khoá, ưu tiên ghi chú mới).
-- `mobile/src/db.ts` — SQLite trên máy: mẫu huấn luyện, model cá nhân, lịch sử câu, ghi chú.
+- `app/src/vision/`: camera, và MediaPipe ở luồng riêng để không làm giật giao diện.
+- `app/src/scene/`: cảnh WebGL2 gồm hình camera, linh vật 3D và mặt kính khúc xạ.
+- `app/src/lib/`: chuẩn hoá đặc trưng, MLP, theo dõi "giữ yên để chốt", vỗ tay, giọng đọc, **trainer** (huấn luyện MLP thuần TypeScript trên máy).
+- `app/src/ai/`: viết câu, tóm tắt ghi chú, đổi cài đặt bằng lời; `useAssistant` gom cả luồng.
+- `app/src/memory/retrieve.ts`: tìm ghi chú liên quan **trên máy** (bỏ dấu, so khớp từ khoá, ưu tiên ghi chú mới).
+- `app/src/db.ts`: IndexedDB trên máy (mẫu huấn luyện, model cá nhân, lịch sử câu, ghi chú, âm thanh đã tải). Chưa mã hoá.
+- `app/src/screens/`, `app/src/ui/`: màn hình và mảnh giao diện dùng chung.
 
 ## Các màn hình
 
-| Tab | Chức năng |
-| --- | --- |
-| **Camera** | Chỉ cần đánh vần vài từ khoá (hạ tay để cách từ, bấm nút xoá để xoá một ký tự, giữ nút xoá để xoá hết) rồi bấm **Hoàn thiện câu** hoặc vỗ tay 2 lần: AI tự dùng hội thoại gần đây và ghi chú cũ liên quan (vd "2 ngày trước bị tai nạn") để viết thành câu mượt, bằng ngôn ngữ chọn trong Cài đặt. Câu trả lời ghi rõ dựa trên ghi chú nào; chạm vào ghi chú để bỏ nó ra và viết lại. Ghi chú bị chặn không bao giờ được gửi; muốn được hỏi trước mỗi lần thì bật "Hỏi trước khi AI dùng ghi chú cũ" trong Cài đặt. Bấm "Đọc to" để đọc; AI tự tóm tắt điều đáng nhớ vào Ghi chú. |
-| **Ghi chú** | Các thông tin AI đã tóm tắt, chia theo nhóm (sức khoẻ, sự kiện, người…). Chỉ để xem; nhấn giữ để chặn hoặc xoá. |
-| **Studio** | 1) Tạo ký hiệu riêng (chữ, từ hoặc cả câu) và ghi mẫu bằng camera; thêm mẫu tay của bạn cho chữ A–Z. 2) Huấn luyện ngay trên máy, xem biểu đồ loss/độ chính xác. 3) Thử trực tiếp, chọn model đang dùng, xuất/nhập model. Mục **Động tác** (ở tab Dữ liệu): dựng điện thoại, bấm Bắt đầu, mỗi lần giơ tay → hạ tay là một mẫu. |
-| **Cài đặt** | Ngôn ngữ giao diện, ngôn ngữ AI trả lời, bật/tắt tự ghi nhớ, xoá dữ liệu. |
+| Màn | Trạng thái | Chức năng |
+| --- | --- | --- |
+| **Màn chính "Phụ đề"** | Có | Camera phủ kín, câu nói hiện to trên tấm kính. Đánh vần vài từ khoá rồi bấm **Nói giúp mình** hoặc vỗ tay 2 lần, AI viết thành câu, bấm **Đọc to**. Phím tắt: Enter, Backspace, Esc. |
+| **Cuộc nói chuyện** | Có | Máy tính: cột bên phải. Điện thoại: nút "Họ trả lời". Người đối diện gõ, app hiện chữ lớn và đánh vần bằng ảnh tay (E, J, K, M, Z chưa có ảnh nên chỉ hiện chữ). |
+| **Nhắn cho linh vật** | Có | Chạm linh vật để đổi cài đặt bằng lời. |
+| **Cài đặt** | Có | Tự nói hộ, vỗ tay, ghi nhớ, ngữ cảnh, ngôn ngữ, key dịch vụ, xoá dữ liệu. |
+| **Dạy ký hiệu** | Chưa chuyển sang | Tạo ký hiệu riêng (chữ cái hoặc động tác), ghi mẫu, huấn luyện ngay trên máy, thử. |
+| **Ghi chú AI nhớ** | Chưa chuyển sang | Xem, chặn, xoá từng ghi chú. |
+
+**Tự nói hộ:** ra ký hiệu rồi hạ tay khoảng 2,5 giây, app tự nói ở ngôi thứ ba ("Dạ, bạn này muốn order…"). Câu hiện trước khoảng 1 giây để kịp huỷ. Chế độ này không bao giờ gửi ghi chú riêng tư cho AI.
+
+**Giọng đọc:** ElevenLabs nếu có key và mã giọng; thiếu key, lỗi hoặc mạng chậm thì dùng giọng của máy. Máy không có giọng cho ngôn ngữ đó thì app báo, không đọc bằng giọng nước khác.
 
 ## Chạy app
 
-**Cách nhanh nhất (Windows):** bấm đúp `start-handspeak.cmd` ở thư mục gốc. Script tự cài Node.js (qua winget) nếu thiếu, hỏi DeepSeek API key (bỏ trống thì tắt AI), cài thư viện, rồi chạy Expo và in mã QR. Chọn `1` nếu điện thoại cùng Wi‑Fi, `2` (tunnel) nếu khác mạng. Mở **Expo Go** và quét mã là xong.
+**Windows:** bấm đúp `start-handspeak.cmd`. Script cài Node.js nếu thiếu, hỏi key (bỏ trống được), cài thư viện rồi mở app trong trình duyệt.
 
 Chạy tay:
 
 ```bash
-cd mobile
+cd app
 npm install
-cp .env.example .env.local   # điền EXPO_PUBLIC_DEEPSEEK_API_KEY
-npx expo start --lan
+cp .env.example .env.local   # không bắt buộc; key cũng điền được trong Cài đặt của app
+npm run dev                  # http://localhost:5173
 ```
 
-Mở **Expo Go** trên điện thoại (cùng mạng Wi‑Fi) và quét mã QR. Lần đầu cần mạng để tải MediaPipe (~10 MB), sau đó được cache.
+Lần chạy đầu cần mạng để tải bộ nhận diện bàn tay (7,8 MB) và khung xương (5,8 MB) vào `app/public/vision/`; sau đó phần nhận tay không cần mạng.
 
-> ⚠️ Key trong `.env.local` được nhúng vào app khi build: ai có file app đều có thể lấy ra. Hãy đặt giới hạn chi tiêu cho key; khi phát hành rộng nên đặt một proxy nhỏ giữ key.
+> ⚠️ `npm run build` không nhúng key. `npx vite build --mode app` (dành cho Android, Windows) có nhúng: ai có file cài đều lấy ra được, nên hãy đặt giới hạn chi tiêu cho key.
 
 ## Model
 
-- `mobile/src/assets/model.json` — model gốc A–Z (MLP, định dạng do `training/train.py` xuất).
-- `mobile/src/assets/base_samples.json` — 60 mẫu landmark/chữ, dùng khi người dùng train model cá nhân trong Studio (`python training/make_base_samples.py --data <file.csv>...`).
-- `mobile/src/assets/vsl_model.json` — model động tác (995 từ VSL + bộ mã hoá cho ký hiệu tự dạy), train bằng `training/train_vsl.py`. Dữ liệu: [Multi-VSL](https://github.com/Etdihatthoc/Multi-VSL_WACV_2025) (Dinh và cộng sự, WACV 2025), khung xương do [Tri1](https://huggingface.co/datasets/Tri1/Multi-VSL-front-skeleton) trích, tên từ từ [fossbk/AAGCN-VSL-Detection](https://github.com/fossbk/AAGCN-VSL-Detection).
-  ⚠️ Các nguồn này **không có giấy phép rõ ràng**: cần xin phép tác giả trước khi phát hành rộng hoặc thu phí.
-- Train lại model gốc bằng Python: xem `training/` (`extract_landmarks.py`, `train.py`, `make_base_samples.py`, `train_colab.ipynb`). Nguồn dữ liệu, giấy phép và độ chính xác của model hiện tại: `training/REPORT.md`.
+- `app/src/assets/model.json`: model gốc A–Z (MLP, do `training/train.py` xuất).
+- `app/src/assets/vsl_model.json`: model động tác, 995 từ (do `training/train_vsl.py` xuất), chỉ tải khi bật chế độ Động tác.
+- `app/src/assets/base_samples.json`: 60 mẫu landmark/chữ, dùng khi người dùng huấn luyện model cá nhân.
+- Huấn luyện lại, nguồn dữ liệu, giấy phép và độ chính xác: `training/REPORT.md`.
 
 ## Kiểm tra
 
 ```bash
-pytest -q training/tests        # đặc trưng Python
-cd mobile && npm run typecheck && npm test   # TypeScript khớp Python, trainer, trí nhớ, DeepSeek, i18n
+pytest -q training/tests
+cd app && npm run typecheck && npm test
 ```
+
+## Nguồn và giấy phép
+
+- Linh vật vải: do dự án tự làm, nặn bằng `mascot/export_app.py` (xem [mascot/README.md](mascot/README.md)).
+- Mặt kính: công thức từ [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT, ghi trong `app/src/scene/shaders.ts`).
+- Ảnh: biển [Pexels 18557256](https://www.pexels.com/photo/18557256/), bàn tay cùng bộ với [Pexels 9017429](https://www.pexels.com/photo/9017429/) (giấy phép Pexels).
+- Phông [Plus Jakarta Sans](https://fonts.google.com/specimen/Plus+Jakarta+Sans) (SIL OFL 1.1), biểu tượng Material Symbols (Apache 2.0).
+- Dữ liệu huấn luyện: xem `training/REPORT.md`; có bộ chỉ cho phép nghiên cứu, giáo dục.
+- Model động tác: dữ liệu [Multi-VSL](https://github.com/Etdihatthoc/Multi-VSL_WACV_2025) (Dinh và cộng sự, WACV 2025), khung xương do Tri1 trích ([chính diện](https://huggingface.co/datasets/Tri1/Multi-VSL-front-skeleton) và hai góc nghiêng), tên từ của [fossbk/AAGCN-VSL-Detection](https://github.com/fossbk/AAGCN-VSL-Detection). ⚠️ Các nguồn này **không có giấy phép rõ ràng**: cần xin phép tác giả trước khi phát hành rộng hoặc thu phí.

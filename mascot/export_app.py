@@ -1,0 +1,147 @@
+"""Xuất linh vật thành một khối 3D có khớp để app vẽ trực tiếp: app/src/scene/mascotModel.ts.
+
+    python mascot/export_app.py
+
+Khác với video (mỗi khung hình nặn riêng), ở đây chỉ nặn một dáng: hai tay dang vừa phải, lòng bàn tay hướng ra trước.
+Mỗi đỉnh mang ba trọng số (đầu, cánh tay, cẳng tay) để engine.js xoay khớp.
+"""
+import base64
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import fast_simplification
+import numpy as np
+from scipy.spatial import cKDTree
+
+import sculpt
+
+ROOT = Path(__file__).resolve().parent
+OUT = ROOT.parent / "app/src/scene/mascotModel.ts"
+SPREAD = np.radians(48)  # góc cánh tay so với phương thẳng đứng
+SCALE, LIFT = 1.05, -0.29  # đưa về khung hình của app
+BODY_TRIANGLES, HAND_TRIANGLES = 19000, 2600
+SHOULDER, UPPER, FORE = np.array([0.56, -0.02, 0.05]), 0.62, 0.55
+UNIT = 1 / 12000
+
+smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+
+
+def pose():
+    """Khớp của hai tay, theo đúng dạng joints.json: tay 0 ở phía x > 0."""
+    down, out, palm = np.array([np.sin(SPREAD), -np.cos(SPREAD), 0]), np.array([np.cos(SPREAD), np.sin(SPREAD), 0]), np.array([0, 0, 1.0])
+    elbow, wrist = SHOULDER + UPPER * down, SHOULDER + (UPPER + FORE) * down
+    P = [wrist, *(wrist + a * down + b * out + c * palm for a, b, c in ((0.08, 0.10, 0.05), (0.16, 0.18, 0.07), (0.23, 0.235, 0.07), (0.29, 0.27, 0.07)))]
+    for side, length, reach in ((0.095, 0.30, 0.31), (0.032, 0.32, 0.345), (-0.032, 0.31, 0.32), (-0.092, 0.285, 0.26)):
+        tilt = side * 1.5
+        for k in (0, 0.45, 0.74, 1):
+            P.append(wrist + down * (length + reach * k) + out * (side + tilt * reach * k) + palm * (0.06 * k * k))
+    P = np.array(P)
+    flip = np.array([-1, 1, 1])
+    return {"S": [SHOULDER, SHOULDER * flip], "E": [elbow, elbow * flip], "P": [P, P * flip]}
+
+
+def read_bin(path):
+    raw = path.read_bytes()
+    nv, ni = np.frombuffer(raw, "u4", 2)
+    f = np.frombuffer(raw, "f4", nv * 12, 8)
+    cut = lambda start, width: f[nv * start : nv * (start + width)].reshape(nv, width)
+    return {"pos": cut(0, 3), "nor": cut(3, 3), "col": cut(6, 3), "kind": cut(9, 1)[:, 0], "aw": cut(10, 1)[:, 0], "dw": cut(11, 1)[:, 0]}, np.frombuffer(raw, "u4", ni, 8 + nv * 48).reshape(-1, 3)
+
+
+def thin(mesh, faces, target):
+    """Giảm lưới rồi lấy lại pháp tuyến, màu và loại vải từ đỉnh gần nhất của lưới gốc."""
+    _, first, same = np.unique(mesh["pos"].round(5), axis=0, return_index=True, return_inverse=True)  # gộp đỉnh trùng để lưới không rách
+    mesh, faces = {k: v[first] for k, v in mesh.items()}, same.reshape(-1)[faces]
+    faces = faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])]
+    if len(faces) <= target:
+        return mesh, faces
+    pos, tri = fast_simplification.simplify(mesh["pos"].astype("f4"), faces.astype("i4"), target_count=target)
+    used, tri = np.unique(tri, return_inverse=True)
+    pos, tri = pos[used], tri.reshape(-1, 3)
+    near = cKDTree(mesh["pos"]).query(pos)[1]
+    return {**{k: v[near] for k, v in mesh.items()}, "pos": pos}, tri
+
+
+def weights(m):
+    """Trọng số khớp: đầu theo chiều cao, tay theo quãng đường tính từ vai."""
+    p, side = m["pos"], np.array([np.sin(SPREAD), -np.cos(SPREAD), 0])
+    local = np.stack([np.abs(p[:, 0]), p[:, 1], p[:, 2]], 1) - SHOULDER
+    along = local @ side
+    off = np.linalg.norm(local - along[:, None] * side, axis=1)
+    thick = np.interp(along, [0, 0.45 * (UPPER + FORE), UPPER + FORE], [0.33, 0.26, 0.2])  # bề dày tay áo; xa hơn là thân áo, phải đứng yên
+    arm = np.where(m["kind"] == 4, 1, 1 - smooth(thick + 0.02, thick + 0.16, off))
+    arm = np.where((along > 0.75) & (off < 0.45) & np.isin(m["kind"], [2, 5]), np.maximum(arm, smooth(0.75, 0.85, along)), arm)
+    up = arm * smooth(-0.1, 0.42, along)
+    fore = up * smooth(UPPER - 0.17, UPPER + 0.17, along)
+    head = smooth(0.0, 0.24, p[:, 1]) * (1 - np.clip(up * 4, 0, 1))
+    return np.stack([head, up - fore, fore], 1)
+
+
+def main():
+    (ROOT / "build").mkdir(exist_ok=True)
+    sculpt.J = [pose()]
+    sculpt.front()
+    sculpt.run(0)
+    whole, faces = read_bin(ROOT / "build/m/0000.bin")
+    is_hand = whole["kind"][faces[:, 0]] == 4
+    meshes = []
+    for part, target in ((~is_hand, BODY_TRIANGLES), (is_hand, 2 * HAND_TRIANGLES)):
+        used, tri = np.unique(faces[part], return_inverse=True)
+        m, tri = thin({k: v[used] for k, v in whole.items()}, tri.reshape(-1, 3), target)
+        meshes.append(("plush", {**m, "joint": weights(m)}, tri))
+    if not (ROOT / "build/motion.json").exists():
+        (ROOT / "build/motion.json").write_bytes((ROOT / "sample_motion.json").read_bytes())
+    subprocess.run(["node", str(ROOT / "render.mjs"), "parts"], env={**os.environ, "PAGE": "scene.html"}, check=True)
+    for q in json.loads((ROOT / "build/parts.json").read_text(encoding="utf-8")):
+        pos, tri = np.array(q["pos"], "f4").reshape(-1, 3), np.array(q["idx"]).reshape(-1, 3)
+        n = len(pos)
+        m = {"pos": pos, "nor": np.array(q["nor"], "f4").reshape(-1, 3), "col": np.tile(np.array(q["color"], "f4"), (n, 1)), "kind": np.full(n, 1.0 if q["part"] == "bag" else 0.0),
+             "aw": np.zeros(n), "dw": np.full(n, 9.0), "joint": np.tile([1.0 if q["part"] == "face" else 0.0, 0, 0], (n, 1))}
+        keep = {"face": 1200, "bag": max(160, len(tri) // 3)}.get(q["part"], 500)
+        if len(tri) > keep:
+            m, tri = thin(m, tri, keep)
+        meshes.append((q["part"] if q["part"] in ("eye", "mouth") else "plush", m, tri))
+
+    order = ["plush", "eye", "mouth"]
+    meshes.sort(key=lambda x: order.index(x[0]))
+    parts, first, base, index = [], 0, 0, []
+    for name, m, tri in meshes:
+        center = ((m["pos"].min(0) + m["pos"].max(0)) / 2 * SCALE + [0, LIFT, 0]).round(3).tolist()
+        if parts and name == "plush":
+            parts[-1][2] += tri.size
+        else:
+            parts.append([name, first, tri.size, *(center if name != "plush" else [0, 0, 0])])
+        index.append(tri + base)
+        first += tri.size
+        base += len(m["pos"])
+    join = lambda key: np.concatenate([m[key] for _, m, _ in meshes])
+    assert base < 65536, base
+    b64 = lambda a: base64.b64encode(a.tobytes()).decode()
+    byte = lambda a: np.clip(np.round(a * 255), 0, 255).astype("u1")
+    data = {
+        "position": np.round((join("pos") * SCALE + [0, LIFT, 0]) / UNIT).astype("<i2"),
+        "normal": np.round(join("nor") * 127).astype("i1"),
+        "color": byte(np.sqrt(join("col"))),
+        "joint": byte(join("joint")),
+        "cloth": np.stack([join("kind").astype("u1") * 40, byte(join("aw")), byte(join("dw") / 2)], 1).astype("u1"),
+        "index": np.concatenate(index).astype("<u2"),
+    }
+    lines = [
+        "// Sinh bằng mascot/export_app.py, không sửa tay. Linh vật vải do dự án tự làm.",
+        "export const MASCOT_MODEL = {",
+        f"  scale: {UNIT}, // số nguyên 16 bit → đơn vị của mô hình",
+        f"  rest: {{ scale: {SCALE}, lift: {LIFT}, spread: {SPREAD:.4f} }}, // dáng lúc nặn",
+        f"  shoulder: {(SHOULDER * SCALE + [0, LIFT, 0]).round(3).tolist()}, upper: {round(UPPER * SCALE, 3)}, // khớp vai bên x > 0, độ dài tới khuỷu",
+        "  // [phần, chỉ số đầu, số chỉ số, tâm x, y, z]",
+        f"  parts: {json.dumps(parts)} as [string, number, number, number, number, number][],",
+        *(f'  {k}: "{b64(v)}",' for k, v in data.items()),
+        "};",
+    ]
+    OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"{base} đỉnh, {first // 3} tam giác, {OUT.stat().st_size // 1024} KB → {OUT}")
+
+
+if __name__ == "__main__":
+    main()

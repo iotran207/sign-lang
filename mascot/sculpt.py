@@ -4,7 +4,7 @@ from skimage.measure import marching_cubes
 from scipy.ndimage import map_coordinates
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent; BUILD=ROOT/"build"
-S=str(BUILD)+'/'; J=json.load(open(S+'joints.json')); os.makedirs(S+'m',exist_ok=True)
+S=str(BUILD)+'/'; J=json.load(open(S+'joints.json')) if os.path.exists(S+'joints.json') else []; os.makedirs(S+'m',exist_ok=True)
 smin=lambda a,b,k:(lambda h:np.minimum(a,b)-h*h*h*k/6)(np.maximum(k-np.abs(a-b),0)/k)
 def grid(lo,hi,h): ax=[np.arange(l,u+h,h,dtype=np.float32) for l,u in zip(lo,hi)]; return np.stack(np.meshgrid(*ax,indexing='ij'),-1),np.array(lo),h
 def cap(p,a,b,ra,rb):
@@ -87,10 +87,12 @@ def run(i):
     V,N,Cc,I=np.concatenate(V),np.concatenate(N),np.concatenate(Cc),np.concatenate(I)
     with open(S+f'm/{i:04d}.bin','wb') as fh: fh.write(np.uint32([len(V),I.size]).tobytes()+V.astype('f4').tobytes()+N.astype('f4').tobytes()+Cc.astype('f4').tobytes()+np.concatenate(Kd).astype('f4').tobytes()+np.concatenate(Aw).astype('f4').tobytes()+np.concatenate(Dw).astype('f4').tobytes()+I.astype('u4').tobytes())
     return len(V)
-if __name__=='__main__':
+def front():
     # độ sâu mặt trước thân, để gắn mắt miệng vừa khít
     fx=np.arange(-.9,.901,.02); fy=np.arange(-.3,1.21,.02); zs=np.arange(1.3,0,-.004); q=np.stack(np.meshgrid(fx,fy,zs,indexing='ij'),-1); val=map_coordinates(SB,((q-LO)/H).reshape(-1,3).T,order=1).reshape(q.shape[:3]); k=np.maximum((val<0).argmax(2),1); I,K=np.indices(k.shape); a,b=val[I,K,k-1],val[I,K,k]; from scipy.ndimage import gaussian_filter
     zf=gaussian_filter(np.where((val<0).any(2),zs[k-1]-.004*a/np.maximum(a-b,1e-6),0),1.5); json.dump({'x0':-.9,'y0':-.3,'h':.02,'nx':len(fx),'ny':len(fy),'z':zf.round(5).ravel().tolist()},open(S+'front.json','w'))
+if __name__=='__main__':
+    front()
     from multiprocessing import Pool
     L=[int(x) for x in sys.argv[1].split(',')] if len(sys.argv)>1 else range(len(J))
     import time; t=time.time()

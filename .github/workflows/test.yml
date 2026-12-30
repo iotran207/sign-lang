@@ -23,8 +23,8 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-        working-directory: mobile
+        working-directory: app
       - run: npm run typecheck
-        working-directory: mobile
+        working-directory: app
       - run: npm test
-        working-directory: mobile
+        working-directory: app

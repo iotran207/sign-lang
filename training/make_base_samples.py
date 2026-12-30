@@ -1,4 +1,4 @@
-"""Tạo mobile/src/assets/base_samples.json: mẫu landmark THẬT cho từng chữ A–Z.
+"""Tạo app/src/assets/base_samples.json: mẫu landmark THẬT cho từng chữ A–Z.
 
 Studio dùng các mẫu này cùng mẫu người dùng tự quay để train model cá nhân ngay trên máy.
 Lấy đều từ mọi nguồn (đã lọc hướng tay như train.py) để không lệch về một người/camera.
@@ -21,7 +21,7 @@ from train import load_csv, orientation_ok  # noqa: E402
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", nargs="+", required=True)
-    parser.add_argument("--output", default="mobile/src/assets/base_samples.json")
+    parser.add_argument("--output", default="app/src/assets/base_samples.json")
     parser.add_argument("--per-label", type=int, default=60)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()

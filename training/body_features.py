@@ -2,8 +2,8 @@
 
 features.py (63 số) chỉ mô tả hình một bàn tay ở một khung hình, nên không biết tay đang ở trán hay
 ở ngực, khuỷu gập ra sao, tay đi hướng nào. File này biến cả một đoạn (tay giơ lên → hạ xuống)
-thành một vector cố định. Bản TypeScript ở mobile/src/lib/bodyFeatures.ts phải cho ra đúng cùng
-kết quả (kiểm tra bằng mobile/tests/bodyParity.test.ts).
+thành một vector cố định. Bản TypeScript ở app/src/lib/bodyFeatures.ts phải cho ra đúng cùng
+kết quả (kiểm tra bằng app/tests/bodyParity.test.ts).
 
 Đầu vào mỗi khung hình (toạ độ x, y chuẩn hoá của MediaPipe, ảnh không lật gương):
 - body: 7 điểm của Pose Landmarker, thứ tự BODY_POINTS;

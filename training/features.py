@@ -1,7 +1,7 @@
 """Chuẩn hoá 21 điểm landmark của bàn tay thành vector đặc trưng 63 số.
 
-Đây là nguồn chuẩn duy nhất cho đặc trưng. Bản TypeScript ở mobile/src/lib/features.ts
-phải cho ra đúng cùng kết quả (kiểm tra bằng mobile/tests/parity.test.ts).
+Đây là nguồn chuẩn duy nhất cho đặc trưng. Bản TypeScript ở app/src/lib/features.ts
+phải cho ra đúng cùng kết quả (kiểm tra bằng app/tests/parity.test.ts).
 
 Các bước:
 1. Nhân x với tỉ lệ khung hình (rộng / cao) để x, y cùng đơn vị.
