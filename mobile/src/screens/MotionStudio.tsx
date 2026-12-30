@@ -49,7 +49,7 @@ export function MotionSection() {
         <SectionTitle>{t("myMotions")}</SectionTitle>
         <Button compact label={t("newMotion")} icon="plus" onPress={() => setCreating(true)} />
       </View>
-      <Text style={[styles.muted, { marginBottom: 8 }]}>{t("motionsHint")}</Text>
+      <Text style={[styles.muted, { marginBottom: 8 }]}>{t("motionsHint", { n: motionEncoder.words.length })}</Text>
       {motions.map((m) => (
         <Pressable key={m.label} onPress={() => setOpen(m.label)} accessibilityRole="button">
           <Card style={styles.item}>

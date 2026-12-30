@@ -5,8 +5,8 @@ import { NUM_BODY_FEATURES, assignHands, clipFeatures, type Point } from "../src
 import { BodyEncoder } from "../src/lib/motion";
 
 const load = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
-const encoder = new BodyEncoder(load("../src/assets/body_encoder.json"));
-type Case = { aspect: number; times: number[]; body: Point[][]; detected: Point[][][]; features: number[]; embedding: number[]; background: number };
+const encoder = new BodyEncoder(load("../src/assets/vsl_model.json"));
+type Case = { aspect: number; times: number[]; body: Point[][]; detected: Point[][][]; features: number[]; embedding: number[]; background: number; probs: number[] };
 
 test("đặc trưng, dấu vân tay và từ nền khớp Python", () => {
   const maxDiff = (a: ArrayLike<number>, b: number[]) => b.reduce((m, v, i) => Math.max(m, Math.abs(v - a[i])), 0);
@@ -17,6 +17,7 @@ test("đặc trưng, dấu vân tay và từ nền khớp Python", () => {
     expect(maxDiff(features, c.features)).toBeLessThan(1e-6);
     const embedding = encoder.embed(features);
     expect(maxDiff(embedding, c.embedding)).toBeLessThan(1e-6);
+    expect(maxDiff(encoder.wordProbs(features), c.probs)).toBeLessThan(1e-6);
     expect(encoder.backgroundSimilarity(embedding)).toBeCloseTo(c.background, 6);
   }
 });

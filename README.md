@@ -15,11 +15,11 @@ Camera → MediaPipe Hand Landmarker (WASM trong WebView) → 21 điểm (x, y, 
 Hai chế độ ở màn Camera:
 
 - **Chữ cái**: hình một bàn tay đứng yên (sơ đồ trên).
-- **Động tác**: cho ký hiệu cần cả thân người. Lấy khung xương vai–khuỷu–cổ tay + hai bàn tay, tự cắt từ lúc giơ tay đến lúc hạ tay, rồi so với các động tác bạn đã dạy trong Studio (3 lần làm mẫu là dùng được, không cần huấn luyện). Cách làm và số liệu: `training/REPORT_BODY.md`.
+- **Động tác**: cho ký hiệu cần cả thân người. Lấy khung xương vai–khuỷu–cổ tay + hai bàn tay, tự cắt từ lúc giơ tay đến lúc hạ tay, rồi nhận ra một trong **995 từ VSL có sẵn** (bản thử nghiệm) hoặc động tác bạn tự dạy trong Studio (3 lần làm mẫu là dùng được, không cần huấn luyện). Khi chưa chắc, app đưa 3 gợi ý để chạm chọn. Số liệu và hạn chế: `training/REPORT_VSL.md`; cách làm: `training/REPORT_BODY.md`.
 
 ```
 Camera → Pose + Hand Landmarker → giơ tay … hạ tay = 1 đoạn → 1.440 số (bodyFeatures.ts)
-       → bộ mã hoá (motion.ts) → ký hiệu đã dạy giống nhất, hoặc từ chối nếu chưa được dạy
+       → model (motion.ts) → từ có sẵn + ký hiệu đã dạy → tự điền nếu rất chắc, không thì 3 gợi ý
 ```
 
 - `mobile/src/vision/` — WebView chạy MediaPipe (Expo Go không cho thêm module native), gửi landmark về React Native.
@@ -58,7 +58,8 @@ Mở **Expo Go** trên điện thoại (cùng mạng Wi‑Fi) và quét mã QR. 
 
 - `mobile/src/assets/model.json` — model gốc A–Z (MLP, định dạng do `training/train.py` xuất).
 - `mobile/src/assets/base_samples.json` — 60 mẫu landmark/chữ, dùng khi người dùng train model cá nhân trong Studio (`python training/make_base_samples.py --data <file.csv>...`).
-- `mobile/src/assets/body_encoder.json` — bộ mã hoá động tác, train bằng `training/train_body.py` trên keypoints của [INCLUDE](https://doi.org/10.1145/3394171.3413528) do [SRTH-INCLUDE](https://github.com/nimratbahia/SRTH-INCLUDE) trích (CC BY 4.0).
+- `mobile/src/assets/vsl_model.json` — model động tác (995 từ VSL + bộ mã hoá cho ký hiệu tự dạy), train bằng `training/train_vsl.py`. Dữ liệu: [Multi-VSL](https://github.com/Etdihatthoc/Multi-VSL_WACV_2025) (Dinh và cộng sự, WACV 2025), khung xương do [Tri1](https://huggingface.co/datasets/Tri1/Multi-VSL-front-skeleton) trích, tên từ từ [fossbk/AAGCN-VSL-Detection](https://github.com/fossbk/AAGCN-VSL-Detection).
+  ⚠️ Các nguồn này **không có giấy phép rõ ràng**: cần xin phép tác giả trước khi phát hành rộng hoặc thu phí.
 - Train lại model gốc bằng Python: xem `training/` (`extract_landmarks.py`, `train.py`, `make_base_samples.py`, `train_colab.ipynb`). Nguồn dữ liệu, giấy phép và độ chính xác của model hiện tại: `training/REPORT.md`.
 
 ## Kiểm tra

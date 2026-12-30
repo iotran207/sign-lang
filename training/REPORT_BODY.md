@@ -1,5 +1,7 @@
 # Báo cáo: nhận diện cả khung xương thân + chuyển động (12/2026)
 
+> Bản nghiên cứu đầu tiên, trên ký hiệu Ấn Độ. Model trong app hiện train trên từ vựng Việt Nam: xem `REPORT_VSL.md`.
+
 ## Tóm tắt
 
 - **Có làm được, và có lợi rõ rệt.** Trên 262 từ, với người ký chưa từng thấy: cách của app cũ (một bàn tay, một khung hình) đúng 26,5%; hai tay + khung xương thân + chuyển động đúng **64,1%**.
@@ -11,7 +13,7 @@
 
 [SRTH-INCLUDE](https://github.com/nimratbahia/SRTH-INCLUDE) (commit ghim trong `train_body.py`): keypoints của 4.284 video, 262 từ, 11 người ký, trích bằng MediaPipe Pose (bản full) + Hand Landmarker. Keypoints chia sẻ theo **CC BY 4.0**, trích từ bộ INCLUDE (Sridhar và cộng sự, *INCLUDE: A Large Scale Dataset for Indian Sign Language Recognition*, ACM Multimedia 2020). `data/` không được commit.
 
-Bộ dữ liệu ngôn ngữ ký hiệu Việt Nam tìm được: VSL-GH (cần xin quyền, chỉ dùng phi thương mại), VOYA_VSL (khoảng 161 mẫu). Cả hai nằm trên Hugging Face, môi trường train này không truy cập được.
+Các bộ dữ liệu Việt Nam khác: VSL400 (400 từ, phải ký thoả thuận), VSL-GH (300 câu khám bệnh, cần xin quyền, chỉ dùng phi thương mại).
 
 ## Cách làm
 
@@ -65,6 +67,5 @@ Chạy đúng trang WebView của app trong Chromium (Pose bản lite, khoảng 
 
 ```bash
 python training/train_body.py --eval              # tự tải dữ liệu (~39 MB) rồi đánh giá
-python training/train_body.py                     # xuất mobile/src/assets/body_encoder.json
-python training/tests/make_body_fixture.py        # sinh lại fixture cho bodyParity.test.ts
+python training/train_body.py                     # xuất data/body/body_encoder.json
 ```

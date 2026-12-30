@@ -8,9 +8,10 @@ import { ConsentModal } from "../components/ConsentModal";
 import { Icon } from "../components/Icon";
 import { Button, HoldChip, IconButton, Segmented } from "../components/ui";
 import { WordGapTracker, appendSign, endWord } from "../lib/hold";
+import { suggest, type Suggestions } from "../lib/motion";
 import { t } from "../lib/i18n";
 import { useModel } from "../state/models";
-import { useMotionVocabulary } from "../state/motions";
+import { motionEncoder, useMotionVocabulary } from "../state/motions";
 import { useSettings } from "../state/settings";
 import { colors, radius } from "../theme";
 import { HandCamera, type Facing, type FrameInfo } from "../vision/HandCamera";
@@ -39,22 +40,32 @@ export function CameraScreen() {
     [onFeatures],
   );
 
-  // Chế độ động tác: giơ tay ra dấu rồi hạ tay → so với các động tác đã dạy trong Studio.
+  // Chế độ động tác: giơ tay ra dấu rồi hạ tay → từ VSL có sẵn hoặc ký hiệu đã dạy trong Studio.
+  // Chắc thì tự điền, chưa chắc thì chờ chọn; các gợi ý luôn hiện để chạm vào sửa.
   const [mode, setMode] = useState<"letters" | "motion">("letters");
   const isMotion = mode === "motion";
   const vocabulary = useMotionVocabulary(isMotion);
-  const [lastMotion, setLastMotion] = useState<{ text: string; similarity?: number } | null>(null);
+  const [guess, setGuess] = useState<(Suggestions & { before: string; chosen: string | null }) | null>(null);
   const motion = useMotionClips((features) => {
     // Bỏ qua khi AI đang viết/hiện câu: lúc đó tay giơ lên thường là để bấm nút.
     if (!vocabulary || (phase.kind !== "idle" && phase.kind !== "error")) return;
-    const found = vocabulary.matcher.match(features);
-    const display = found && vocabulary.display[found.label];
-    setLastMotion(found && display ? { text: display, similarity: found.similarity } : null);
-    if (display) setText((prev) => appendSign(prev, display));
+    const found = suggest(motionEncoder, vocabulary.matcher, vocabulary.display, features);
+    if (!found) return;
+    const chosen = found.autoFill ? found.options[0] : null;
+    setGuess({ ...found, before: text, chosen });
+    if (chosen) setText(appendSign(text, chosen));
   });
+  // Chạm một gợi ý: thay từ vừa điền, hoặc thêm vào nếu câu nháp đã bị sửa sau đó.
+  const pick = (word: string) => {
+    if (!guess || word === guess.chosen) return;
+    const untouched = text === (guess.chosen ? appendSign(guess.before, guess.chosen) : guess.before);
+    const before = untouched ? guess.before : text;
+    setText(appendSign(before, word));
+    setGuess({ ...guess, before, chosen: word });
+  };
   const changeMode = (next: "letters" | "motion") => {
     setMode(next);
-    setLastMotion(null);
+    setGuess(null);
     motion.reset();
   };
 
@@ -112,7 +123,10 @@ export function CameraScreen() {
 
       <View style={[styles.chip, { top: insets.top + 66 }]}>
         {isMotion ? (
-          <HoldChip text={lastMotion?.text ?? "–"} confidence={lastMotion?.similarity} progress={motion.status === "recording" ? 0.5 : lastMotion ? 1 : 0} />
+          <HoldChip
+            text={guess ? (guess.chosen ?? "?") : "–"}
+            progress={motion.status === "recording" ? 0.5 : guess?.chosen ? 1 : 0}
+          />
         ) : (
           <HoldChip text={pred ? pred.display : "–"} confidence={pred?.confidence} progress={progress} />
         )}
@@ -220,6 +234,7 @@ export function CameraScreen() {
                   onPress={() => {
                     ai.speakAndSave(phase.sentence, phase.draft);
                     setText("");
+                    setGuess(null);
                   }}
                 />
               )}
@@ -237,14 +252,33 @@ export function CameraScreen() {
                 { value: "motion", label: t("modeMotion") },
               ]}
             />
+            {isMotion && guess && (
+              <View style={styles.guesses}>
+                <Text style={styles.guessLabel}>{t(guess.chosen ? "motionFix" : "motionAsk")}</Text>
+                {guess.options.map((word) => (
+                  <Pressable
+                    key={word}
+                    onPress={() => pick(word)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: word === guess.chosen }}
+                    style={({ pressed }) => [styles.guess, word === guess.chosen && styles.guessOn, pressed && { opacity: 0.7 }]}
+                  >
+                    <Text style={[styles.guessText, word === guess.chosen && { color: colors.accentText }]}>{word}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
             <View style={[styles.card, styles.draftRow]}>
               <Text style={[styles.draft, !text.trim() && styles.placeholder]} numberOfLines={3}>
-                {text.trim() ? text : t(!isMotion ? "draftHint" : vocabulary?.size === 0 ? "motionNone" : "motionDraftHint")}
+                {text.trim() ? text : t(isMotion ? "motionDraftHint" : "draftHint")}
               </Text>
               {!!text && (
                 <Pressable
                   onPress={backspace}
-                  onLongPress={() => setText("")}
+                  onLongPress={() => {
+                    setText("");
+                    setGuess(null);
+                  }}
                   hitSlop={8}
                   accessibilityRole="button"
                   accessibilityLabel={t("backspace")}
@@ -293,6 +327,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
+  guesses: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  guessLabel: { color: colors.text, fontSize: 13, fontWeight: "600" },
+  guess: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 16,
+    borderRadius: radius.pill,
+    backgroundColor: colors.glassStrong,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  guessOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  guessText: { color: colors.text, fontSize: 16, fontWeight: "600" },
   draftRow: { flexDirection: "row", alignItems: "center", minHeight: 64, paddingVertical: 12 },
   draft: { flex: 1, color: colors.text, fontSize: 20, fontWeight: "700", letterSpacing: 1.5 },
   placeholder: { color: colors.muted, fontSize: 15, fontWeight: "400", letterSpacing: 0 },

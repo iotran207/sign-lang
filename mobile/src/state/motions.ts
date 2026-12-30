@@ -1,12 +1,12 @@
-// Bộ mã hoá động tác đi kèm app và bộ so khớp dựng từ các động tác người dùng đã dạy.
+// Model động tác đi kèm app (từ VSL có sẵn) và bộ so khớp dựng từ các động tác người dùng đã dạy.
 import { useEffect, useState } from "react";
-import encoderJson from "../assets/body_encoder.json";
+import modelJson from "../assets/vsl_model.json";
 import { listMotions, motionEmbeddings } from "../db";
 import { BodyEncoder, MotionMatcher, type EncoderJson } from "../lib/motion";
 
-export const motionEncoder = new BodyEncoder(encoderJson as EncoderJson);
+export const motionEncoder = new BodyEncoder(modelJson as EncoderJson);
 
-export type MotionVocabulary = { matcher: MotionMatcher; display: Record<string, string>; size: number };
+export type MotionVocabulary = { matcher: MotionMatcher; display: Record<string, string> };
 
 // Tải khi bật (enabled); null = chưa tải xong hoặc đang tắt.
 export function useMotionVocabulary(enabled: boolean): MotionVocabulary | null {
@@ -20,7 +20,6 @@ export function useMotionVocabulary(enabled: boolean): MotionVocabulary | null {
         setVocabulary({
           matcher: new MotionMatcher(motionEncoder, samples),
           display: Object.fromEntries(motions.map((m) => [m.label, m.display])),
-          size: motions.filter((m) => m.samples > 0).length,
         });
       })
       .catch((err) => console.warn("Không tải được động tác đã dạy", err));

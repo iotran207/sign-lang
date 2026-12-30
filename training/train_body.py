@@ -1,7 +1,9 @@
-"""Train bộ mã hoá động tác (khung xương thân + hai tay + chuyển động) và xuất cho app.
+"""Train bộ mã hoá động tác (khung xương thân + hai tay + chuyển động) trên ký hiệu Ấn Độ.
+
+Đây là bản đầu tiên, giờ để so sánh và dùng chung hàm. Model trong app do train_vsl.py xuất.
 
     python training/train_body.py --eval     # đánh giá với người ký lạ / từ lạ (~1 phút, 4 nhân)
-    python training/train_body.py            # train trên toàn bộ dữ liệu và xuất body_encoder.json
+    python training/train_body.py            # train trên toàn bộ dữ liệu và xuất data/body/body_encoder.json
 
 Dữ liệu: keypoints của INCLUDE (ngôn ngữ ký hiệu Ấn Độ, 262 từ, 11 người ký, 4.284 video), giấy phép
 CC BY 4.0, do SRTH-INCLUDE trích bằng đúng MediaPipe Pose + Hand mà app dùng. Tự tải về data/body/.
@@ -78,11 +80,11 @@ def to_clip(xy):
     return body, hands
 
 
-def augment_clip(body, hands, rng):
+def augment_clip(body, hands, rng, aspect=ASPECT):
     """Nghiêng máy, co giãn, tay dài/ngắn khác nhau, nhanh/chậm không đều, mất dấu tay vài khung hình."""
     a = rng.uniform(-0.17, 0.17)
     m = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]) @ np.diag(rng.uniform(0.88, 1.12, 2))
-    unit = np.array([ASPECT, 1.0])
+    unit = np.array([aspect, 1.0])
     body, hands = (((v - 0.5) * unit @ m.T) / unit + 0.5 for v in (body, hands))
     body = body + rng.normal(0, 0.003, body.shape)
     body[:, 3:] += rng.normal(0, 0.008, (1, 4, 2))
@@ -96,24 +98,25 @@ def augment_clip(body, hands, rng):
     return body, hands, times
 
 
-def clip_views(args):
+def make_views(body, hands, times, rng, aspect=ASPECT):
     """Các bản đặc trưng của một clip: VIEWS bản để train, cộng một bản chỉ giữ 1/3 số khung hình (~8 hình/giây, máy chậm)."""
-    xy, seed = args
-    rng = np.random.default_rng(seed)
-    body, hands = to_clip(xy)
-    times = np.arange(len(xy), dtype=float)
     out = []
     for v in range(VIEWS):
         b, h, t = (body, hands, times) if v % 2 == 0 else (*mirror_clip(body, hands), times)
         if v >= 2:
-            b, h, t = augment_clip(b, h, rng)
-        out.append(clip_features(b, h, t, ASPECT))
+            b, h, t = augment_clip(b, h, rng, aspect)
+        out.append(clip_features(b, h, t, aspect))
     try:
-        slow = clip_features(body[::3], hands[::3], times[::3], ASPECT)
+        slow = clip_features(body[::3], hands[::3], times[::3], aspect)
     except ValueError:
         slow = np.zeros(NUM_BODY_FEATURES)  # quá ít khung hình để nhận → tính là sai
     out.append(slow)
     return np.array(out, dtype=np.float32)
+
+
+def clip_views(args):
+    xy, seed = args
+    return make_views(*to_clip(xy), np.arange(len(xy), dtype=float), np.random.default_rng(seed))
 
 
 def fit(F, words, hidden=HIDDEN, cols=slice(None)):
@@ -256,45 +259,63 @@ def quantize(w):
     return np.round(w / scale).astype(np.int8), np.array([float(f"{s:.6g}") for s in scale])
 
 
-def export(scaler, clf, back, path):
-    layers = []
-    for w, b in zip(clf.coefs_[:-1], clf.intercepts_[:-1]):
-        q, s = quantize(w)
-        layers.append({"in": w.shape[0], "out": w.shape[1], "weights_int8": base64.b64encode(q.tobytes()).decode(),
-                       "scale": s.tolist(), "bias": b.astype(float).round(5).tolist()})
+def pack_layer(w, b):
+    q, s = quantize(w)
+    return {"in": w.shape[0], "out": w.shape[1], "weights_int8": base64.b64encode(q.tobytes()).decode(),
+            "scale": s.tolist(), "bias": b.astype(float).round(5).tolist()}
+
+
+def unpack_layer(v):
+    w = np.frombuffer(base64.b64decode(v["weights_int8"]), np.int8).reshape(v["in"], v["out"]) * np.array(v["scale"])
+    return w, np.array(v["bias"])
+
+
+def export(scaler, clf, back, path, words=None):
+    layers = [pack_layer(w, b) for w, b in zip(clf.coefs_, clf.intercepts_)]
+    output = layers.pop()
     # id đổi khi model đổi → app biết phải mã hoá lại các mẫu người dùng đã lưu
     model_id = hashlib.sha256("".join(v["weights_int8"] for v in layers).encode()).hexdigest()[:12]
     model = {"id": model_id, "body_feature_version": BODY_FEATURE_VERSION, "clip": CLIP,
              "mean": scaler.mean_.round(5).tolist(), "scale": scaler.scale_.round(5).tolist(), "layers": layers,
              "background_int8": base64.b64encode(np.round(back * 127).astype(np.int8).tobytes()).decode()}
-    path.write_text(json.dumps(model, separators=(",", ":")))
+    if words:  # có tên từ → giữ cả lớp cuối để app nhận sẵn các từ này
+        model |= {"words": words, "output": output}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(model, ensure_ascii=False, separators=(",", ":")))
     print(f"Đã xuất → {path} ({path.stat().st_size / 1024:.0f} KB)")
 
 
 class JsonEncoder:
-    """Chạy body_encoder.json bằng numpy, giống BodyEncoder trong app."""
+    """Chạy model đã xuất bằng numpy, giống BodyEncoder trong app."""
 
     def __init__(self, path):
         m = json.loads(Path(path).read_text())
         self.mean, self.scale, self.clip = np.array(m["mean"]), np.array(m["scale"]), m["clip"]
-        self.layers = [
-            (np.frombuffer(base64.b64decode(v["weights_int8"]), np.int8).reshape(v["in"], v["out"]) * np.array(v["scale"]), np.array(v["bias"]))
-            for v in m["layers"]
-        ]
+        self.layers = [unpack_layer(v) for v in m["layers"]]
+        self.words = m.get("words")
+        self.output = unpack_layer(m["output"]) if self.words else None
         back = np.frombuffer(base64.b64decode(m["background_int8"]), np.int8).reshape(-1, self.layers[-1][0].shape[1])
         self.background = unit(back.astype(float))
 
-    def embed(self, X):
+    def hidden(self, X):
         h = np.clip((X - self.mean) / self.scale, -self.clip, self.clip)
         for w, b in self.layers:
             h = np.maximum(h @ w + b, 0)
-        return unit(h)
+        return h
+
+    def embed(self, X):
+        return unit(self.hidden(X))
+
+    def predict_proba(self, X):
+        z = self.hidden(X) @ self.output[0] + self.output[1]
+        e = np.exp(z - z.max(axis=-1, keepdims=True))
+        return e / e.sum(axis=-1, keepdims=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", type=Path, default=ROOT / "data/body")
-    parser.add_argument("--output", type=Path, default=ROOT / "mobile/src/assets/body_encoder.json")
+    parser.add_argument("--output", type=Path, default=ROOT / "data/body/body_encoder.json")
     parser.add_argument("--eval", action="store_true", help="chỉ đánh giá, không xuất model")
     args = parser.parse_args()
 

@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { clipFeatures, type BodyFrame, type Point } from "../src/lib/bodyFeatures";
-import { BodyEncoder, END_MS, MAX_MOTION_MS, MotionMatcher, MotionSegmenter } from "../src/lib/motion";
+import { BodyEncoder, END_MS, MAX_MOTION_MS, MotionMatcher, MotionSegmenter, suggest } from "../src/lib/motion";
 
-const encoder = new BodyEncoder(JSON.parse(readFileSync(new URL("../src/assets/body_encoder.json", import.meta.url), "utf8")));
+const encoder = new BodyEncoder(JSON.parse(readFileSync(new URL("../src/assets/vsl_model.json", import.meta.url), "utf8")));
 const ASPECT = 9 / 16;
 const STEP = 66; // ~15 hình/giây
 
@@ -83,4 +83,26 @@ test("giống từ nền hơn ký hiệu đã dạy thì từ chối; chưa dạ
   expect(matcher.match([0.2, 1])?.label).toBe("MOI");
   expect(matcher.match([1, 0.2])).toBeNull();
   expect(new MotionMatcher(tiny, []).match([0, 1])).toBeNull();
+});
+
+test("gợi ý: ký hiệu tự dạy đứng trước, từ có sẵn chỉ tự điền khi bỏ xa từ thứ hai, không lặp từ", () => {
+  const b64 = (v: number[]) => btoa(String.fromCharCode(...new Uint8Array(Int8Array.from(v).buffer)));
+  const identity = b64([1, 0, 0, 1]);
+  const model = new BodyEncoder({
+    id: "test",
+    body_feature_version: 1,
+    clip: 10,
+    mean: [0, 0],
+    scale: [1, 1],
+    layers: [{ in: 2, out: 2, weights_int8: identity, scale: [1, 1], bias: [0, 0] }],
+    background_int8: b64([127, 0]),
+    words: ["chào", "đi"],
+    output: { in: 2, out: 2, weights_int8: identity, scale: [1, 1], bias: [0, 0] },
+  });
+  const none = new MotionMatcher(model, []);
+  expect(suggest(model, none, {}, [9.5, 1])).toMatchObject({ options: ["chào", "đi"], autoFill: true });
+  expect(suggest(model, none, {}, [8, 1])).toMatchObject({ options: ["chào", "đi"], autoFill: false });
+  const taught = new MotionMatcher(model, [{ label: "DI", embedding: [0, 1] }]);
+  expect(suggest(model, taught, { DI: "cảm ơn" }, [1, 1.2])).toMatchObject({ options: ["cảm ơn", "đi", "chào"], autoFill: true });
+  expect(suggest(model, taught, { DI: "đi" }, [1, 1.2])?.options).toEqual(["đi", "chào"]);
 });

@@ -1,6 +1,6 @@
 """Sinh mobile/tests/body_fixture.json để kiểm tra bodyFeatures.ts và BodyEncoder khớp Python.
 
-    python training/tests/make_body_fixture.py      # chạy lại sau mỗi lần xuất body_encoder.json
+    python training/tests/make_body_fixture.py      # chạy lại sau mỗi lần xuất vsl_model.json
 """
 
 import json
@@ -32,7 +32,7 @@ def synthetic_clip(rng, n):
 
 def main():
     rng = np.random.default_rng(11)
-    encoder = JsonEncoder(ROOT / "mobile/src/assets/body_encoder.json")
+    encoder = JsonEncoder(ROOT / "mobile/src/assets/vsl_model.json")
     cases = []
     for i, n in enumerate((8, 15, 30, 31, 48)):
         aspect = [9 / 16, 3 / 4, 16 / 9][i % 3]
@@ -42,7 +42,8 @@ def main():
         cases.append({"aspect": aspect, "times": times.tolist(), "body": body.tolist(),
                       "detected": [[h.tolist() for h in d] for d in detected],
                       "features": feats.round(8).tolist(), "embedding": encoder.embed(feats).round(8).tolist(),
-                      "background": float((encoder.background @ encoder.embed(feats)).max())})
+                      "background": float((encoder.background @ encoder.embed(feats)).max()),
+                      "probs": encoder.predict_proba(feats).round(8).tolist()})
     out = ROOT / "mobile/tests/body_fixture.json"
     out.write_text(json.dumps(cases))
     print(f"Đã ghi {len(cases)} trường hợp → {out}")

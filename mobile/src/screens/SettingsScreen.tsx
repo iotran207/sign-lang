@@ -6,6 +6,7 @@ import { Button, Card, PickerModal, SectionTitle } from "../components/ui";
 import { clearMemories, clearMessages } from "../db";
 import { STRINGS, UI_LANGUAGES, t } from "../lib/i18n";
 import { TARGET_LANGUAGES, findLanguage } from "../lib/translate";
+import { motionEncoder } from "../state/motions";
 import { useSettings } from "../state/settings";
 import { colors } from "../theme";
 
@@ -58,6 +59,9 @@ export function SettingsScreen() {
         <Button kind="danger" label={t("clearHistory")} onPress={() => confirm(clearMessages)} />
         <Button kind="danger" label={t("clearMemories")} onPress={() => confirm(clearMemories)} />
       </View>
+
+      <SectionTitle>{t("credits")}</SectionTitle>
+      <Text style={styles.note}>{t("motionCredits", { n: motionEncoder.words.length })}</Text>
 
       <PickerModal
         visible={picker === "ui"}
