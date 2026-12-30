@@ -1,6 +1,6 @@
 """Train MLP nhận diện ký hiệu từ CSV đặc trưng và xuất model cho app.
 
-    python training/train.py --data data/landmarks.csv --output mobile/src/assets/model.json
+    python training/train.py --data data/landmarks.csv --output app/src/assets/model.json
 
 Có thể truyền nhiều file CSV cho --data (ví dụ dữ liệu Kaggle + dữ liệu tự thu). Mỗi file
 được coi là một "nguồn": ngoài split ngẫu nhiên, script còn đánh giá theo nguồn (train trên
@@ -9,7 +9,7 @@ các nguồn khác, test trên nguồn bị giữ lại) để ước lượng �
 Thử nhiều kiến trúc và so với model đang dùng:
 
     python training/train.py --data data/sources/*.csv --try-hidden 256,128 128,64 \\
-        --compare mobile/src/assets/model.json
+        --compare app/src/assets/model.json
 
 Model xuất ra được train trên toàn bộ dữ liệu với kiến trúc tốt nhất.
 """
@@ -220,7 +220,7 @@ def export_model(scaler, clf, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", nargs="+", default=["data/landmarks.csv"])
-    parser.add_argument("--output", default="mobile/src/assets/model.json")
+    parser.add_argument("--output", default="app/src/assets/model.json")
     parser.add_argument("--augment", type=int, default=2, help="số bản sao augment cho mỗi mẫu train")
     parser.add_argument("--hidden", type=int, nargs="+", default=[128, 64])
     parser.add_argument("--try-hidden", nargs="+", default=None, metavar="256,128",

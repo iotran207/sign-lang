@@ -1,0 +1,308 @@
+// Màn chính "Phụ đề": camera phủ kín, câu nói hiện to như phụ đề phim trên tấm kính. Đánh vần vài từ khoá bằng tay →
+// AI viết thành câu → đọc to. Mọi nội dung (lời nhắc, chữ đang ghép, câu, lỗi, lời linh vật) hiện ở một chỗ: tấm phụ đề.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useAssistant } from "../ai/useAssistant";
+import { useChat } from "../ai/useChat";
+import { fitText } from "../lib/fitText";
+import { WordGapTracker, appendSign, endWord } from "../lib/hold";
+import { t } from "../lib/i18n";
+import type { Mood } from "../scene/engine";
+import { useModel } from "../state/models";
+import { useSettings } from "../state/settings";
+import { Icon, type IconName } from "../ui/Icon";
+import { Scene } from "../ui/Scene";
+import { useWide } from "../ui/hooks";
+import { useHandCamera, type Facing, type FrameInfo } from "../vision/useHandCamera";
+import { useSignRecognizer } from "../vision/useSignRecognizer";
+import { Consent } from "./Consent";
+import { Conversation, PartnerSheet } from "./Conversation";
+import { Menu } from "./Menu";
+
+// Tự nói hộ: hạ tay chừng này là hết câu; sau đó hiện câu một nhịp để kịp bấm huỷ rồi mới nói.
+const SENTENCE_GAP_MS = 2_500;
+const SPEAK_DELAY_MS = 1_200;
+
+const dropLastChar = (s: string) => [...s.trimEnd()].slice(0, -1).join("");
+
+type Main = { label: string; icon?: IconName; onPress: () => void; strong?: boolean; on?: boolean };
+
+export function TalkScreen() {
+  const { classifier } = useModel();
+  const { settings, update } = useSettings();
+  const wide = useWide();
+  const [facing, setFacing] = useState<Facing>("user");
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState<"menu" | "partner" | null>(null);
+  const [chatting, setChatting] = useState(false);
+  const [message, setMessage] = useState("");
+  const [spoken, setSpoken] = useState("");
+  const [drawn, setDrawn] = useState(false); // cảnh 3D đã vẽ được kính; chưa thì các nút tự tô nền đặc
+  const chat = useChat();
+  const ai = useAssistant();
+  const { phase } = ai;
+  // Đang nhắn tin hoặc mở hộp thoại: camera vẫn chạy (khỏi mở lại) nhưng bỏ qua ký hiệu và nhả micro cho bàn phím.
+  const paused = chatting || open !== null;
+
+  const { pred, progress, onFeatures } = useSignRecognizer(classifier, (display) => setText((prev) => appendSign(prev, display)));
+  const gap = useRef(new WordGapTracker());
+  const sentenceGap = useRef(new WordGapTracker(SENTENCE_GAP_MS));
+  const [sentenceEnded, setSentenceEnded] = useState(false);
+  const handleFeatures = useCallback(
+    (features: Float64Array | null, info: FrameInfo) => {
+      if (paused) return onFeatures(null, info);
+      const now = Date.now();
+      if (gap.current.update(features !== null, now)) setText(endWord);
+      if (sentenceGap.current.update(features !== null, now)) setSentenceEnded(true);
+      else if (features) setSentenceEnded(false);
+      onFeatures(features, info);
+    },
+    [onFeatures, paused],
+  );
+
+  // Tự nói hộ: hết câu thì tự viết câu (đang bận thì chờ xong câu trước), có câu thì tự nói.
+  const { start, speakAndSave } = ai;
+  const say = useCallback(
+    (sentence: string, draft: string) => {
+      setSpoken(sentence); // giữ câu trên màn hình trong lúc đang nói
+      speakAndSave(sentence, draft);
+    },
+    [speakAndSave],
+  );
+  useEffect(() => {
+    if (!settings.interpreter || paused || !sentenceEnded || !text.trim() || (phase.kind !== "idle" && phase.kind !== "error")) return;
+    setSentenceEnded(false);
+    setText(""); // xoá ngay để ký hiệu tiếp theo vào câu mới
+    start(text);
+  }, [settings.interpreter, paused, sentenceEnded, text, phase.kind, start]);
+  useEffect(() => {
+    if (!settings.interpreter || phase.kind !== "suggestion") return;
+    const timer = setTimeout(() => say(phase.sentence, phase.draft), SPEAK_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [settings.interpreter, phase, say]);
+
+  // Vỗ tay 2 lần = bấm "Nói giúp mình" (chỉ khi đang soạn và đã có chữ)
+  const clap = () => {
+    if (text.trim() && (phase.kind === "idle" || phase.kind === "error")) start(text);
+  };
+  const camera = useHandCamera({ facing, onFeatures: handleFeatures, onClap: settings.clapToComplete && !paused ? clap : undefined });
+  const blocked = camera.status === "ask" || camera.status === "error" || camera.status === "broken";
+
+  const mood: Mood = ai.speaking
+    ? "speaking"
+    : chatting
+      ? chat.mood
+      : phase.kind === "loading"
+        ? "thinking"
+        : phase.kind === "suggestion"
+          ? "happy"
+          : pred
+            ? "listening"
+            : "idle";
+
+  // ---------- Phụ đề ----------
+  const composing = !chatting && phase.kind === "idle" && !ai.speaking;
+  const draft = text.trim();
+  // Chữ đang giữ hiện ngay cuối câu và đầy màu dần; đầy là chốt, lúc đó nó đã nằm trong text.
+  const ghost = composing && !blocked && pred && progress > 0 && progress < 1 ? pred.display : null;
+  const line = chatting
+    ? chat.busy
+      ? t("mascotThinking")
+      : (chat.reply ?? t("mascotHello"))
+    : phase.kind === "suggestion"
+      ? phase.sentence
+      : phase.kind === "error"
+        ? phase.message
+        : phase.kind === "loading"
+          ? phase.draft
+          : ai.speaking
+            ? spoken
+            : blocked
+              ? t(camera.status === "ask" ? "cameraAsk" : camera.status === "broken" ? "modelError" : "cameraError")
+              : draft || (ghost ? "" : camera.status === "loading" ? t("loading") : t(settings.interpreter ? "interpreterHint" : "draftHint"));
+  const quiet = phase.kind === "loading" || (composing && !draft && !ghost);
+
+  const stage = useRef<HTMLElement>(null);
+  const caption = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState({ width: 320, height: 200, max: 34 });
+  useLayoutEffect(() => {
+    const fit = () => {
+      const w = caption.current!.clientWidth - 48;
+      const h = stage.current!.clientHeight;
+      setRoom((r) => (r.width === w && r.height === h * 0.36 ? r : { width: w, height: h * 0.36, max: Math.min(64, Math.max(26, w / 9.5)) }));
+    };
+    const watch = new ResizeObserver(fit);
+    watch.observe(stage.current!);
+    fit();
+    return () => watch.disconnect();
+  }, []);
+  const fontSize = fitText(line + (ghost ?? ""), room.width, room.height, quiet || chatting || blocked ? Math.min(room.max, 34) : room.max);
+
+  // ---------- Nút ----------
+  const toggleChat = () => {
+    ai.cancel(); // không để câu viết dở tự đọc lên trong lúc nhắn tin
+    setMessage("");
+    setChatting((v) => !v);
+  };
+  const speakNow = () => {
+    if (phase.kind !== "suggestion") return;
+    say(phase.sentence, phase.draft);
+    if (!settings.interpreter) setText("");
+  };
+  const busy = phase.kind === "loading" || phase.kind === "suggestion" || phase.kind === "error";
+  const main: Main =
+    phase.kind === "loading"
+      ? { label: t("cancel"), onPress: ai.cancel }
+      : phase.kind === "error"
+        ? { label: t("retry"), icon: "retry", onPress: ai.retry, strong: true }
+        : phase.kind === "suggestion"
+          ? { label: t("speak"), icon: "speak", onPress: speakNow, strong: true }
+          : blocked
+            ? { label: t("cameraRetry"), icon: "retry", onPress: camera.retry, strong: true }
+            : draft && !settings.interpreter
+              ? { label: t("smooth"), onPress: () => start(text), strong: true }
+              : { label: t(settings.interpreter ? "interpreterOn" : "interpreterTurnOn"), onPress: () => update({ interpreter: !settings.interpreter }), on: settings.interpreter };
+
+  // Phím tắt trên máy tính; đang gõ chữ hoặc đang mở hộp thoại thì nhường phím cho chỗ đó.
+  const press = useRef((_: KeyboardEvent) => {});
+  press.current = (e) => {
+    if (e.repeat && e.key !== "Backspace") return;
+    if ((e.target as Element).closest("input, textarea, button, select, dialog") || document.querySelector("dialog[open]")) return;
+    if (e.key === "Enter" && main.strong) main.onPress();
+    else if (e.key === "Backspace" && composing) setText(dropLastChar);
+    else if (e.key === "Escape" && busy) ai.cancel();
+    else return;
+    e.preventDefault();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => press.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const petSize = Math.round(Math.min(room.width * 0.42, room.height * 0.62, 230));
+  return (
+    <div className={drawn ? "talk" : "talk plain"}>
+      <main className="stage" ref={stage} style={{ "--pet": `${petSize}px` } as CSSProperties}>
+        <video ref={camera.videoRef} className={facing === "user" ? "feed mirror" : "feed"} playsInline muted autoPlay hidden={blocked} />
+        <Scene stage={stage} video={camera.video} mood={mood} mirror={facing === "user"} petSize={petSize} drawHand={camera.drawHand} onDrawn={setDrawn} />
+
+        <div className="top">
+          <button id="g-menu" data-glass="soft" className="round big" aria-label={t("menu")} onClick={() => setOpen("menu")}>
+            <Icon name="menu" />
+          </button>
+          <button id="g-flip" data-glass="soft" className="round big" aria-label={t("flip")} onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}>
+            <Icon name="camera" />
+          </button>
+        </div>
+
+        <div className="bottom">
+          <button id="pet" className="pet" aria-label={t(chatting ? "closeChat" : "askMascot")} onClick={toggleChat}>
+            {!drawn && <img src="./mascot.png" alt="" />}
+          </button>
+          <div id="g-caption" data-glass="card" className="caption" ref={caption}>
+            <p className={quiet ? "line quiet" : "line"} style={{ fontSize }} aria-live="polite">
+              {line}
+              {ghost && (
+                <span className="ghost" style={{ "--done": `${Math.round(progress * 100)}%` } as CSSProperties}>
+                  {draft && [...ghost].length > 1 ? ` ${ghost}` : ghost}
+                </span>
+              )}
+            </p>
+            {phase.kind === "loading" && <p className="note">{t("smoothing")}</p>}
+            {camera.status === "ask" && !chatting && <p className="note">{t("cameraAskHint")}</p>}
+            {ai.toast && composing && <p className="note">{ai.toast}</p>}
+            {phase.kind === "suggestion" &&
+              phase.used.map((m) => (
+                <button key={m.id} className="used" onClick={() => ai.exclude(m.id)} aria-label={`${t("excludeMemory")}: ${m.text}`}>
+                  <span>
+                    {t("usedMemories")} {m.text}
+                  </span>
+                  <Icon name="close" size={18} />
+                </button>
+              ))}
+          </div>
+
+          {chatting ? (
+            <form
+              className="row"
+              onSubmit={(e) => {
+                e.preventDefault();
+                chat.send(message);
+                setMessage("");
+              }}
+            >
+              <button id="g-left" type="button" data-glass="soft" className="round big" aria-label={t("closeChat")} onClick={toggleChat}>
+                <Icon name="close" />
+              </button>
+              <input id="g-main" data-glass="card" value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t("mascotPlaceholder")} aria-label={t("mascotPlaceholder")} maxLength={300} enterKeyHint="send" autoFocus />
+              <button id="g-right" data-glass="main" className="round big" aria-label={t("send")} disabled={!message.trim() || chat.busy}>
+                <Icon name="arrowUp" />
+              </button>
+            </form>
+          ) : (
+            <div className="row">
+              {busy && phase.kind !== "loading" ? (
+                <button id="g-left" data-glass="soft" className="round big" aria-label={t("cancel")} onClick={ai.cancel}>
+                  <Icon name="close" />
+                </button>
+              ) : (
+                !wide && (
+                  <button id="g-left" data-glass="soft" className="round big" aria-label={t("partnerReply")} onClick={() => setOpen("partner")}>
+                    <Icon name="chat" />
+                  </button>
+                )
+              )}
+              <button id="g-main" data-glass={main.strong || main.on ? "main" : "soft"} className={main.strong || main.on ? "pill strong" : "pill"} onClick={main.onPress} {...(main.on !== undefined && { role: "switch", "aria-checked": main.on })}>
+                {main.icon && <Icon name={main.icon} />}
+                {main.label}
+              </button>
+              {phase.kind === "suggestion" && (
+                <button id="g-right" data-glass="soft" className="round big" aria-label={t("retry")} onClick={ai.retry}>
+                  <Icon name="retry" />
+                </button>
+              )}
+              {composing && draft && <EraseButton onErase={() => setText(dropLastChar)} onClear={() => setText("")} />}
+            </div>
+          )}
+        </div>
+      </main>
+
+      {wide && <Conversation />}
+      {open === "partner" && <PartnerSheet onClose={() => setOpen(null)} />}
+      {open === "menu" && <Menu onClose={() => setOpen(null)} />}
+      <Consent phase={phase} onToggle={ai.toggle} onNever={ai.neverUse} onConfirm={ai.confirm} onClose={ai.cancel} />
+    </div>
+  );
+}
+
+const LONG_PRESS_MS = 550;
+
+// Bấm: xoá một chữ. Giữ: xoá hết.
+function EraseButton({ onErase, onClear }: { onErase: () => void; onClear: () => void }) {
+  const timer = useRef(0);
+  const cleared = useRef(false);
+  const stop = () => clearTimeout(timer.current);
+  useEffect(() => stop, []);
+  return (
+    <button
+      id="g-right"
+      data-glass="soft"
+      className="round big"
+      aria-label={t("backspace")}
+      title={`${t("backspace")} (${t("clear")})`}
+      onPointerDown={() => {
+        cleared.current = false;
+        timer.current = window.setTimeout(() => {
+          cleared.current = true;
+          onClear();
+        }, LONG_PRESS_MS);
+      }}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => !cleared.current && onErase()}
+    >
+      <Icon name="backspace" />
+    </button>
+  );
+}

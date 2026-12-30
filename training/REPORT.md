@@ -54,7 +54,7 @@ Lệnh đã chạy:
 
 ```bash
 python training/train.py --data data/sources/demo.csv data/sources/utec.csv \
-    --try-hidden 256,128 128,64 --compare <model cũ> --output mobile/src/assets/model.json
+    --try-hidden 256,128 128,64 --compare <model cũ> --output app/src/assets/model.json
 python training/make_base_samples.py --data data/sources/demo.csv data/sources/utec.csv
 python training/tests/make_parity_fixture.py
 ```
@@ -139,4 +139,4 @@ Tạo bằng `train.py --hidden 256 128 --report-csv training/per_letter.csv` tr
 ## Kiểm tra
 
 - `pytest -q training/tests`: 7 test đều qua, gồm test mới cho lật gương và augment.
-- `cd mobile && npm run typecheck && npm test`: typecheck sạch, 27/27 test qua. Fixture parity đã được tạo lại cho model mới.
+- `cd app && npm run typecheck && npm test`: typecheck sạch, 27/27 test qua. Fixture parity đã được tạo lại cho model mới.

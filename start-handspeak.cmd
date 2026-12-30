@@ -2,14 +2,14 @@
 setlocal EnableExtensions
 title HandSpeak - khoi dong
 REM ============================================================
-REM  HandSpeak: cai thu vien va chay app. Bam dup file nay, roi
-REM  mo Expo Go tren dien thoai va quet ma QR hien ra.
+REM  HandSpeak: cai thu vien va chay app. Bam dup file nay, trinh
+REM  duyet tu mo app tren may tinh nay (http://localhost:5173).
 REM  Lan dau can Internet (tai Node.js + thu vien, vai phut).
 REM ============================================================
 
-cd /d "%~dp0mobile"
+cd /d "%~dp0app"
 if errorlevel 1 (
-  echo [LOI] Khong tim thay thu muc "mobile" canh file nay.
+  echo [LOI] Khong tim thay thu muc "app" canh file nay.
   goto :fail
 )
 
@@ -36,11 +36,11 @@ for /f "delims=" %%v in ('node -v') do echo Node.js %%v - OK
 echo.
 echo === 2/4  API key cho tro thu AI (DeepSeek) ===
 if exist ".env.local" (
-  echo Da co mobile\.env.local - giu nguyen.
+  echo Da co app\.env.local - giu nguyen.
 ) else (
-  echo Chua co file mobile\.env.local.
+  echo Chua co file app\.env.local.
   echo Dan DeepSeek API key vao day roi Enter. Bo trong + Enter neu khong dung AI
-  echo ^(app van nhan dien ky hieu tay, chi tat nut "Hoan thien cau"^).
+  echo ^(app van nhan dien ky hieu tay, chi tat nut "Noi giup minh"^).
   set "DSKEY="
   set /p "DSKEY=API key: "
   echo Dan ElevenLabs API key ^(giong doc de thuong^). Bo trong + Enter neu dung giong cua may.
@@ -54,8 +54,8 @@ if exist ".env.local" (
 
 echo.
 echo === 3/4  Cai thu vien ===
-if exist "node_modules\expo\package.json" (
-  echo Thu vien da co san - bo qua. ^(Xoa thu muc mobile\node_modules neu muon cai lai.^)
+if exist "node_modules\vite\package.json" (
+  echo Thu vien da co san - bo qua. ^(Xoa thu muc app\node_modules neu muon cai lai.^)
 ) else (
   call npm ci --no-audit --no-fund
   if errorlevel 1 (
@@ -66,25 +66,14 @@ if exist "node_modules\expo\package.json" (
 
 echo.
 echo === 4/4  Chay app ===
-echo Chon cach ket noi dien thoai:
-echo   1 = Dien thoai va may tinh dung CHUNG Wi-Fi ^(nhanh nhat, mac dinh^)
-echo   2 = KHAC mang / Wi-Fi chan ket noi ^(tunnel qua Internet, cham hon^)
-set "MODE=1"
-set /p "MODE=Chon 1 hoac 2 [1]: "
-echo.
-echo - Neu Windows hoi cho phep "Node.js" truy cap mang: chon Allow ^(mang Private^).
-echo - Tren dien thoai: cai app "Expo Go" tu CH Play / App Store, mo len va quet ma QR ben duoi.
+echo - Trinh duyet se tu mo. Bam "Cho phep" khi duoc hoi dung camera.
 echo - Dung app: bam Ctrl+C trong cua so nay.
 echo.
 if defined HANDSPEAK_DRYRUN (
-  echo [DRYRUN] bo qua expo start ^(che do %MODE%^)
+  echo [DRYRUN] bo qua buoc chay app
   goto :end
 )
-if "%MODE%"=="2" (
-  call npx expo start --tunnel
-) else (
-  call npx expo start --lan
-)
+call npm run dev -- --port 5173 --open
 goto :end
 
 :check_node
@@ -94,14 +83,14 @@ exit /b %errorlevel%
 
 :write_env
 if "%DSKEY%"=="" (
-  >".env.local" echo EXPO_PUBLIC_DEEPSEEK_API_KEY=
-  echo Bo qua - tro thu AI se tat. Muon bat sau: sua file mobile\.env.local roi chay lai.
+  >".env.local" echo VITE_DEEPSEEK_API_KEY=
+  echo Bo qua - tro thu AI se tat. Muon bat sau: sua file app\.env.local roi chay lai.
 ) else (
-  >".env.local" echo EXPO_PUBLIC_DEEPSEEK_API_KEY=%DSKEY%
-  echo Da luu key vao mobile\.env.local ^(file nay khong duoc dua len git^).
+  >".env.local" echo VITE_DEEPSEEK_API_KEY=%DSKEY%
+  echo Da luu key vao app\.env.local ^(file nay khong duoc dua len git^).
 )
->>".env.local" echo EXPO_PUBLIC_ELEVENLABS_API_KEY=%ELKEY%
->>".env.local" echo EXPO_PUBLIC_ELEVENLABS_VOICE_ID=%ELVOICE%
+>>".env.local" echo VITE_ELEVENLABS_API_KEY=%ELKEY%
+>>".env.local" echo VITE_ELEVENLABS_VOICE_ID=%ELVOICE%
 exit /b 0
 
 :fail
