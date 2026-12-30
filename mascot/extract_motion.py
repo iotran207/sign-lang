@@ -9,15 +9,15 @@ sys.path.insert(0,str(ROOT.parent/'training'))
 import numpy as np,cv2,json,mediapipe as mp
 from mediapipe.tasks.python import BaseOptions,vision as V
 from multiprocessing import Pool
-Q=dict(a.split('=',1) for a in sys.argv[1:]); WORDS=list(Q)
 B=[0,11,12,13,14,15,16]
 def model(name,group):
     p=BUILD/f'{name}.task'
     if not p.exists():
         import urllib.request; urllib.request.urlretrieve(f'https://storage.googleapis.com/mediapipe-models/{group}/{name}/float16/1/{name}.task',p)
     return p
-def run(w):
-    c=cv2.VideoCapture(Q[w]); fps=c.get(5); asp=c.get(3)/c.get(4)
+def run(item):
+    w,path=item
+    c=cv2.VideoCapture(path); fps=c.get(5); asp=c.get(3)/c.get(4)
     P=V.PoseLandmarker.create_from_options(V.PoseLandmarkerOptions(base_options=BaseOptions(model_asset_path=str(model('pose_landmarker_heavy','pose_landmarker'))),running_mode=V.RunningMode.VIDEO))
     H=V.HandLandmarker.create_from_options(V.HandLandmarkerOptions(base_options=BaseOptions(model_asset_path=str(model('hand_landmarker','hand_landmarker'))),running_mode=V.RunningMode.VIDEO,num_hands=2,min_hand_detection_confidence=.3,min_tracking_confidence=.3))
     b,im2,h=[],[],[]; k=0
@@ -44,9 +44,15 @@ def run(w):
     g=np.exp(-.5*(np.arange(-4,5)/1.6)**2); g/=g.sum(); sm=lambda a:np.stack([np.convolve(np.pad(v,4,'edge'),g,'valid') for v in a.reshape(len(a),-1).T],1).reshape(a.shape)
     body,h=sm(body),sm(h); r=np.flatnonzero(body[:,5:7,1].min(1)<1.15); a,z=max(0,r[0]-2),min(len(h),r[-1]+3); n=int((z-a)/fps*30); T=np.linspace(a,z-1,n); rs=lambda x:np.stack([np.interp(T,t,v) for v in x.reshape(len(x),-1).T],1).reshape((n,)+x.shape[1:])
     return w,rs(body),rs(h),seen
-if __name__=='__main__':
+def run_all(videos,workers=3):
+    """{từ: đường dẫn video} → lần lượt trả về (từ, thân, hai tay, tỉ lệ khung thấy từng tay)."""
     BUILD.mkdir(exist_ok=True); model('pose_landmarker_heavy','pose_landmarker'); model('hand_landmarker','hand_landmarker')
-    with Pool(3) as p: R=p.map(run,WORDS)
+    with Pool(workers) as p: yield from p.imap(run_safe,videos.items())
+def run_safe(item):
+    try: return run(item)
+    except Exception as e: return item[0],None,None,str(e)
+if __name__=='__main__':
+    R=list(run_all(dict(a.split('=',1) for a in sys.argv[1:])))
     F=[];lab=[]
     for w,b,h,seen in R:
         print(w,len(b),'khung; thấy tay T/P',seen.round(2)); X=np.concatenate([b.reshape(len(b),-1),h.reshape(len(h),-1)],1)
