@@ -12,6 +12,7 @@ import { suggest, type Suggestions } from "../lib/motion";
 import type { Mood } from "../scene/engine";
 import { useModel } from "../state/models";
 import { useMotionModel } from "../state/motions";
+import { keys } from "../state/keys";
 import { useSettings } from "../state/settings";
 import { useRoom } from "../state/room";
 import { Dialog } from "../ui/Dialog";
@@ -23,6 +24,7 @@ import { useMotionClips } from "../vision/useMotionClips";
 import { useSignRecognizer } from "../vision/useSignRecognizer";
 import { Consent } from "./Consent";
 import { Conversation, PartnerSheet } from "./Conversation";
+import { KeyBox } from "./KeyBox";
 import { Menu } from "./Menu";
 import { PartnerCam } from "./PartnerCam";
 import { Tools, type Tool } from "./Tools";
@@ -45,7 +47,7 @@ export function TalkScreen() {
   const wide = useWide();
   const [facing, setFacing] = useState<Facing>("user");
   const [text, setText] = useState("");
-  const [open, setOpen] = useState<"menu" | "settings" | "partner" | "room" | null>(() => (location.hash.startsWith("#phong=") ? "room" : null));
+  const [open, setOpen] = useState<"menu" | "settings" | "keys" | "partner" | "room" | null>(() => (location.hash.startsWith("#phong=") ? "room" : null));
   const [chatting, setChatting] = useState(false);
   const [message, setMessage] = useState("");
   const [spoken, setSpoken] = useState("");
@@ -262,7 +264,9 @@ export function TalkScreen() {
     phase.kind === "loading"
       ? { label: t("cancel"), onPress: ai.cancel }
       : phase.kind === "error"
-        ? { label: t("retry"), icon: "retry", onPress: ai.retry, strong: true }
+        ? phase.message === t("errMissingKey") || phase.message === t("errBadKey")
+          ? { label: t("keysAdd"), onPress: () => setOpen("keys"), strong: true }
+          : { label: t("retry"), icon: "retry", onPress: ai.retry, strong: true }
         : phase.kind === "suggestion"
           ? { label: t("speak"), icon: "speak", onPress: speakNow, strong: true }
           : asking
@@ -455,6 +459,17 @@ export function TalkScreen() {
         ))}
       {open === "room" && <Workspace onClose={() => setOpen(null)} />}
       {open === "menu" && <Tools tools={tools} onClose={() => setOpen(null)} />}
+      {open === "keys" && (
+        <Dialog
+          title={t("keysTitle")}
+          onClose={() => {
+            setOpen(null);
+            if (keys().openai) ai.retry(); // vừa dán khoá xong thì viết luôn câu đang dở
+          }}
+        >
+          <KeyBox />
+        </Dialog>
+      )}
       {open === "settings" && <Menu onClose={() => setOpen(null)} />}
       <Consent phase={phase} onToggle={ai.toggle} onNever={ai.neverUse} onConfirm={ai.confirm} onClose={ai.cancel} />
     </div>

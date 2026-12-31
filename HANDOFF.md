@@ -12,7 +12,7 @@ Nhánh `app-da-nen-tang` đang viết lại app cũ (Expo) thành một app web 
 
 ```bash
 cd app && npm install && npm run dev      # http://localhost:5173, cần webcam
-npm run typecheck && npm test             # 73 test
+npm run typecheck && npm test             # 75 test
 cd .. && pytest -q training/tests         # 13 test, cần numpy, pytest, scikit-learn
 ```
 

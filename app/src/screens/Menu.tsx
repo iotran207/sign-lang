@@ -4,18 +4,12 @@ import { TOGGLES, confirmClear } from "../ai/useChat";
 import { MAX_CONTEXT } from "../ai/settingsChat";
 import { STRINGS, UI_LANGUAGES, t } from "../lib/i18n";
 import { TARGET_LANGUAGES } from "../lib/translate";
-import { saveKey, savedKey, type Keys } from "../state/keys";
 import { useSettings } from "../state/settings";
 import { Dialog } from "../ui/Dialog";
-
-const KEYS: [keyof Keys, string][] = [
-  ["openai", "keyOpenai"],
-  ["elevenLabs", "keyElevenLabs"],
-  ["voice", "keyVoice"],
-];
+import { KeyBox } from "./KeyBox";
 
 export function Menu({ onClose }: { onClose: () => void }) {
-  const { settings, update, refreshKeys } = useSettings();
+  const { settings, update } = useSettings();
   const [context, setContext] = useState(settings.context);
   const saveContext = (value: string) => {
     setContext(value);
@@ -69,22 +63,7 @@ export function Menu({ onClose }: { onClose: () => void }) {
       </div>
 
       <h3>{t("keysTitle")}</h3>
-      <p className="muted">{t("keysHint")}</p>
-      {KEYS.map(([name, label]) => (
-        <label key={name} className="field">
-          {t(label)}
-          <input
-            type={name === "voice" ? "text" : "password"}
-            autoComplete="off"
-            spellCheck={false}
-            defaultValue={savedKey(name)}
-            onChange={(e) => {
-              saveKey(name, e.target.value);
-              refreshKeys();
-            }}
-          />
-        </label>
-      ))}
+      <KeyBox />
 
       <div className="list">
         <button className="item danger" onClick={() => confirmClear("clearHistory")}>
