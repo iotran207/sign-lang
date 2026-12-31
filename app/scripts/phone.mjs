@@ -22,11 +22,12 @@ if (!addresses.length) {
 
 console.log("Đang chuẩn bị app…");
 await build({ logLevel: "warn", build: { outDir, emptyOutDir: true } });
-await preview({ logLevel: "warn", plugins: [basicSsl()], build: { outDir }, preview: { host: true, port: PORT, strictPort: true } });
+const server = await preview({ logLevel: "warn", plugins: [basicSsl()], build: { outDir }, preview: { host: true, port: PORT } });
 
-const url = `https://${addresses[0]}:${PORT}/`;
+const { port } = server.httpServer.address(); // cổng 5174 đang bận thì Vite tự chọn cổng kế tiếp
+const url = `https://${addresses[0]}:${port}/`;
 console.log(await QRCode.toString(url, { type: "terminal", small: true }));
 console.log(`Quét mã trên bằng camera điện thoại, hoặc gõ vào trình duyệt:\n\n  ${url}\n`);
-if (addresses.length > 1) console.log(`Không vào được thì thử: ${addresses.slice(1).map((a) => `https://${a}:${PORT}/`).join("  ")}\n`);
+if (addresses.length > 1) console.log(`Không vào được thì thử: ${addresses.slice(1).map((a) => `https://${a}:${port}/`).join("  ")}\n`);
 console.log("Điện thoại phải chung Wi-Fi với máy tính này. Trang báo “không an toàn” thì bấm Nâng cao (iPhone: Hiện chi tiết) → vẫn truy cập.");
 console.log("Dừng: bấm Ctrl+C.");
