@@ -161,6 +161,14 @@ test("quá thời gian báo timeout (kể cả khi fetch báo huỷ bằng lỗi
   expect(calls.every((c) => c.aborted)).toBe(true);
 });
 
+test("từ nhận chưa chắc thì gửi đủ các khả năng cho AI chọn", () => {
+  const input = { draft: "ma sát đau bụng", recent: [], memories: [], language: "Tiếng Việt" };
+  const [system, user] = buildSmoothMessages({ ...input, guesses: [["ma sát", "xin lỗi"], ["đau bụng"]] });
+  expect(user.content).toContain('"[ma sát | xin lỗi] đau bụng"');
+  expect(system.content).toContain("chưa chắc");
+  expect(buildSmoothMessages(input)[0].content).not.toContain("chưa chắc");
+});
+
 test("parseJSON bóc khối code", () => {
   expect(parseJSON<{ a: number }>('Kết quả:\n```json\n{"a":1}\n```')).toEqual({ a: 1 });
 });

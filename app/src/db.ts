@@ -8,7 +8,7 @@ export type Sign = { label: string; display: string; createdAt: number };
 export type Sample = { id: number; label: string; features: number[]; createdAt: number };
 type ModelRow = { id: number; name: string; json: ModelJson; accuracy: number | null; createdAt: number };
 export type SavedModel = Omit<ModelRow, "json"> & { labels: string[] };
-export type Message = { id: number; role: "me" | "partner"; text: string; draft: string | null; createdAt: number };
+export type Message = { id: number; role: "me" | "partner"; text: string; draft: string | null; createdAt: number; from?: string }; // from: tên máy gửi, khi nói qua phòng
 
 const db = new Dexie("handspeak") as Dexie & {
   signs: Table<Sign, string>;
@@ -84,8 +84,8 @@ export async function listMessages(limit = 200): Promise<Message[]> {
   return (await db.messages.orderBy("id").reverse().limit(limit).toArray()).reverse();
 }
 
-export async function addMessage(role: "me" | "partner", text: string, draft: string | null): Promise<Message> {
-  const message = { role, text, draft, createdAt: Date.now() };
+export async function addMessage(role: "me" | "partner", text: string, draft: string | null, from?: string): Promise<Message> {
+  const message = { role, text, draft, createdAt: Date.now(), ...(from && { from }) };
   return { ...message, id: await db.messages.add(message) };
 }
 

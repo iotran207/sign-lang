@@ -10,39 +10,66 @@ import type { Ask, Reply } from "./worker";
 export type Facing = "user" | "environment";
 export type FrameInfo = { detectMs: number };
 // ask: chưa được phép dùng camera · error: không mở được camera · broken: không tải được bộ nhận tay
-export type CameraStatus = "loading" | "on" | "ask" | "error" | "broken";
+// none: máy không có camera thứ hai
+export type CameraStatus = "loading" | "on" | "ask" | "error" | "broken" | "none";
 
-// Bộ nhận tay tải một lần, dùng chung cho mọi màn hình.
-let worker: Worker | null = null;
-let ready: Promise<void> | null = null;
-let onSeen: ((msg: Extract<Reply, { type: "hand" | "body" }>) => void) | null = null;
-let onBodyState: ((ok: boolean) => void) | null = null;
-const ask = (msg: Ask, transfer: Transferable[] = []) => worker!.postMessage(msg, transfer);
+// Bộ nhận tay chạy ở một luồng riêng, tải một lần rồi dùng lại. Facecam cần hai bộ: bộ nhận tay nhớ vị trí tay của
+// khung hình trước, trộn hình hai camera vào một bộ thì nó theo dõi nhầm.
+class Tracker {
+  worker: Worker | null = null;
+  ready: Promise<void> | null = null;
+  onSeen: ((msg: Extract<Reply, { type: "hand" | "body" }>) => void) | null = null;
+  onBodyState: ((ok: boolean) => void) | null = null;
 
-export function loadTracker(): Promise<void> {
-  return (ready ??= new Promise<void>((resolve, reject) => {
-    worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (e: MessageEvent<Reply>) => {
-      const msg = e.data;
-      if (msg.type === "ready") resolve();
-      else if (msg.type === "error") reject(new Error(msg.message));
-      else if (msg.type === "bodyReady") onBodyState?.(true);
-      else if (msg.type === "bodyError") {
-        console.warn("Không tải được bộ nhận khung xương:", msg.message);
-        onBodyState?.(false);
-      } else onSeen?.(msg);
-    };
-    worker.onerror = (e) => reject(new Error(e.message));
-    ask({ base: new URL("vision/", document.baseURI).href });
-  }).catch((err) => {
-    ready = null; // lần sau thử tải lại
-    worker?.terminate();
+  ask = (msg: Ask, transfer: Transferable[] = []) => this.worker?.postMessage(msg, transfer);
+
+  load(): Promise<void> {
+    return (this.ready ??= new Promise<void>((resolve, reject) => {
+      const worker = (this.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }));
+      worker.onmessage = (e: MessageEvent<Reply>) => {
+        const msg = e.data;
+        if (msg.type === "ready") resolve();
+        else if (msg.type === "error") reject(new Error(msg.message));
+        else if (msg.type === "bodyReady") this.onBodyState?.(true);
+        else if (msg.type === "bodyError") {
+          console.warn("Không tải được bộ nhận khung xương:", msg.message);
+          this.onBodyState?.(false);
+        } else this.onSeen?.(msg);
+      };
+      worker.onerror = (e) => reject(new Error(e.message));
+      this.ask({ base: new URL("vision/", document.baseURI).href });
+    }).catch((err) => {
+      this.ready = null; // lần sau thử tải lại
+      this.worker?.terminate();
+      throw err;
+    }));
+  }
+}
+const TRACKERS = { main: new Tracker(), second: new Tracker() };
+
+const VIDEO = { width: { ideal: 1280 }, height: { ideal: 720 } };
+const cameraId = (stream: MediaStream) => stream.getVideoTracks()[0]?.getSettings().deviceId;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Mở camera theo hướng cần. Có avoid (camera đang dùng) thì phải là camera khác; máy chỉ có một camera → null.
+async function openCamera(facing: Facing, avoid?: string): Promise<MediaStream | null> {
+  const open = (video: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ video: { ...VIDEO, ...video }, audio: false });
+  if (avoid === undefined) return open({ facingMode: facing });
+  const exact = await open({ facingMode: { exact: facing } }).catch((err) => {
+    if (err.name === "OverconstrainedError") return null; // máy tính: webcam không ghi trước hay sau
     throw err;
-  }));
+  });
+  if (exact && cameraId(exact) !== avoid) return exact;
+  exact?.getTracks().forEach((track) => track.stop());
+  const other = (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === "videoinput" && d.deviceId && d.deviceId !== avoid);
+  return other ? open({ deviceId: { exact: other.deviceId } }) : null;
 }
 
 type Options = {
   facing: Facing;
+  enabled?: boolean; // tắt thì nhả camera
+  // Có truyền thì đây là camera thứ hai của facecam: hàm trả về mã camera chính, để không mở trùng.
+  other?: () => string | undefined;
   // Gọi mỗi khung hình: đặc trưng 63 số, hoặc null nếu không thấy tay
   onFeatures: (features: Float64Array | null, info: FrameInfo) => void;
   // Có truyền thì nhận động tác thay cho chữ cái. frame = null: không thấy người. t tính bằng ms.
@@ -51,17 +78,20 @@ type Options = {
   onClap?: () => void;
 };
 
-export function useHandCamera({ facing, onFeatures, onBody, onClap }: Options) {
+export function useHandCamera({ facing, enabled = true, other, onFeatures, onBody, onClap }: Options) {
+  const tracker = other ? TRACKERS.second : TRACKERS.main;
+  const cameraIdRef = useRef<string | undefined>(undefined);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const [status, setStatus] = useState<CameraStatus>("loading");
+  const [muted, setMuted] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const latest = useRef({ onFeatures, onBody, onClap });
-  latest.current = { onFeatures, onBody, onClap };
+  const latest = useRef({ onFeatures, onBody, onClap, other });
+  latest.current = { onFeatures, onBody, onClap, other };
   const seen = useRef<Seen | null>(null);
   const drawHand: DrawHand = useMemo(() => handPainter(seen, video), [video]);
 
   useEffect(() => {
-    if (!video) return;
+    if (!video || !enabled) return;
     let stop = false;
     let stream: MediaStream | null = null;
     let raf = 0;
@@ -75,7 +105,7 @@ export function useHandCamera({ facing, onFeatures, onBody, onClap }: Options) {
       lastTime = video!.currentTime;
       busy = true;
       createImageBitmap(video!).then(
-        (frame) => (stop ? frame.close() : ask({ frame, at: performance.now() }, [frame])),
+        (frame) => (stop ? frame.close() : tracker.ask({ frame, at: performance.now() }, [frame])),
         () => (busy = false),
       );
     }
@@ -84,7 +114,18 @@ export function useHandCamera({ facing, onFeatures, onBody, onClap }: Options) {
       setStatus("loading");
       try {
         if (!navigator.mediaDevices) throw new Error("trang không có quyền dùng camera (cần https)");
-        stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: facing }, audio: false });
+        const avoid = latest.current.other && (latest.current.other() ?? "");
+        // Camera vừa được bên kia nhả ra thì máy cần một lúc mới cho mở lại
+        for (let tries = 0; ; tries++) {
+          try {
+            stream = await openCamera(facing, avoid);
+            break;
+          } catch (err) {
+            if (stop || tries === 2 || !["NotReadableError", "AbortError"].includes((err as Error).name)) throw err;
+            await wait(400);
+          }
+        }
+        if (!stream) return void (stop || setStatus("none"));
       } catch (err) {
         if (stop) return;
         console.warn("Camera lỗi:", err);
@@ -92,12 +133,16 @@ export function useHandCamera({ facing, onFeatures, onBody, onClap }: Options) {
         return;
       }
       if (stop) return stream.getTracks().forEach((track) => track.stop());
-      // Rút webcam ra hoặc app khác giành camera
-      stream.getVideoTracks()[0].addEventListener("ended", () => !stop && setStatus("error"));
+      cameraIdRef.current = cameraId(stream);
+      // Rút webcam ra hoặc app khác giành camera. Mở camera kia của facecam mà máy không kham nổi thì hình bị ngắt (mute).
+      const track = stream.getVideoTracks()[0];
+      track.addEventListener("ended", () => !stop && setStatus("error"));
+      track.addEventListener("mute", () => !stop && setMuted(true));
+      track.addEventListener("unmute", () => !stop && setMuted(false));
       video!.srcObject = stream;
       await video!.play().catch(() => {});
       try {
-        await loadTracker();
+        await tracker.load();
       } catch (err) {
         console.warn("Không tải được bộ nhận tay:", err);
         if (!stop) setStatus("broken");
@@ -105,7 +150,7 @@ export function useHandCamera({ facing, onFeatures, onBody, onClap }: Options) {
       }
       if (stop) return;
       setStatus("on"); // chỉ mời ra ký hiệu khi đã thật sự nhìn được tay
-      onSeen = (msg) => {
+      tracker.onSeen = (msg) => {
         busy = false;
         const aspect = video!.videoWidth / video!.videoHeight;
         if (msg.type === "body") {
@@ -136,10 +181,11 @@ export function useHandCamera({ facing, onFeatures, onBody, onClap }: Options) {
       stream?.getTracks().forEach((track) => track.stop());
       video.srcObject = null;
       seen.current = null;
-      onSeen = null;
+      tracker.onSeen = null;
+      setMuted(false);
       latest.current.onFeatures(null, { detectMs: 0 });
     };
-  }, [video, facing, attempt]);
+  }, [video, facing, attempt, enabled, tracker]);
 
   // Bật/tắt chế độ động tác; lần đầu phải tải thêm bộ nhận khung xương.
   const wantsBody = !!onBody;
@@ -147,17 +193,18 @@ export function useHandCamera({ facing, onFeatures, onBody, onClap }: Options) {
   useEffect(() => {
     if (status !== "on" || !wantsBody) return;
     setBody("loading");
-    onBodyState = (ok) => setBody(ok ? "on" : "broken");
-    ask({ body: true });
+    tracker.onBodyState = (ok) => setBody(ok ? "on" : "broken");
+    tracker.ask({ body: true });
     return () => {
-      onBodyState = null;
-      ask({ body: false });
+      tracker.onBodyState = null;
+      tracker.ask({ body: false });
     };
-  }, [status, wantsBody]);
+  }, [status, wantsBody, tracker]);
 
   useClap(!!onClap && status === "on", latest);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  return { videoRef: setVideo, video, status, body, retry, drawHand };
+  const currentCamera = useCallback(() => cameraIdRef.current, []);
+  return { videoRef: setVideo, video, status, muted, body, retry, drawHand, currentCamera };
 }
 
 // Micro cho cử chỉ "vỗ tay 2 lần": chỉ tính độ lớn (đỉnh, RMS) từng khối ~20 ms, không ghi âm.

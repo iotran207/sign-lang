@@ -12,7 +12,7 @@ Nhánh `app-da-nen-tang` đang viết lại app cũ (Expo) thành một app web 
 
 ```bash
 cd app && npm install && npm run dev      # http://localhost:5173, cần webcam
-npm run typecheck && npm test             # 66 test
+npm run typecheck && npm test             # 73 test
 cd .. && pytest -q training/tests         # 13 test, cần numpy, pytest, scikit-learn
 ```
 
@@ -61,8 +61,13 @@ Người dùng chọn lại chữ đúng khi app nhận A thành B; app lưu m�
 ### 6. Windows
 Chưa bắt đầu. Dự định Electron và electron-builder, trang phục vụ qua giao thức riêng có `secure` để dùng được camera, chỉ cấp quyền camera cho chính app. Máy Windows thường không có giọng tiếng Việt, nên cần ElevenLabs hoặc cài thêm gói giọng.
 
-### 7. Ghép máy bằng QR
-Chưa bắt đầu; đã cài `peerjs` và `qrcode`, chưa dùng. Đã chốt: không tài khoản; mã dùng một lần; máy nhận phải đồng ý; gộp chứ không ghi đè; ghi chú mặc định không gửi. Hai việc: chuyển ký hiệu và model sang máy khác, và hiện câu nói lên màn hình lớn.
+### 7. Facecam và Workspace (31/12/2026)
+- **Facecam:** `screens/PartnerCam.tsx`, camera thứ hai có bộ nhận tay riêng (`useHandCamera` với `other`). Mới thử bằng camera giả. Cần thử điện thoại thật: nhiều máy không cho trình duyệt mở camera trước và sau cùng lúc, khi đó app tự đổi lượt. Bản Android muốn mở cả hai chắc chắn hơn thì viết plugin Camera2 (concurrent streaming, Android 11 trở lên, tuỳ máy).
+- **Workspace:** `room/room.ts` (chủ phòng, xin vào, chuyển lời), `room/network.ts` (mã phòng băm từ địa chỉ Internet chung của Wi-Fi, hỏi qua STUN của Google), `state/room.tsx`. Dùng máy chủ công cộng của PeerJS để các máy tìm nhau; đặt máy chủ riêng bằng `VITE_PEER_SERVER`. Đã thử hai trình duyệt với máy chủ PeerJS chạy tại chỗ, chưa thử máy chủ công cộng và chưa thử mạng thật.
+- **Chưa phải Bluetooth.** Trang web không được phép tự phát tín hiệu Bluetooth. Muốn kết nối không cần Internet thì làm ở bản Android bằng Nearby Connections của Google.
+- Mạng trường học hay 4G có thể gộp nhiều người lạ chung một địa chỉ, nên bước chủ phòng đồng ý là bắt buộc, đừng bỏ.
+- Điện thoại mở app qua mạng cần `https` mới dùng được camera, nên phải đưa bản web lên một chỗ có https trước khi thử nhiều máy.
+- Còn thiếu: chuyển ký hiệu và model đã dạy sang máy khác, hiện câu nói lên màn hình lớn.
 
 ### 8. Linh vật ký lại câu ở "Họ trả lời"
 Thư mục `mascot/` dựng video nhân vật vải ký một từ, lấy chuyển động từ video từ điển QIPEDC (xem [mascot/README.md](mascot/README.md)). Linh vật đứng trên tấm phụ đề đã là nhân vật này nhưng mới biết chào, nghe, nghĩ, nói, vui; các ngón chưa cử động riêng nên chưa ký được. Dự định dựng sẵn video cho từng từ rồi phát nối nhau, từ nào thiếu thì đánh vần như hiện nay. Chưa người khiếm thính nào xem, và quyền dùng chuyển động lấy từ video chưa rõ.

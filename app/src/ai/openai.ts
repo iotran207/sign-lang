@@ -136,6 +136,7 @@ export type SmoothInput = {
   memories: Memory[]; // ghi chú gửi kèm (không gồm mục người dùng đã chặn)
   language: string; // tên ngôn ngữ đầu ra, vd "Tiếng Việt"
   context?: string; // ngữ cảnh người dùng tự nhập, vd "bệnh viện, khám bệnh"
+  guesses?: string[][]; // mỗi phần tử là một từ camera nhận chưa chắc: các khả năng, giống nhất đứng đầu
   interpreter?: boolean; // linh vật nói hộ ở ngôi thứ ba ("Bạn này muốn…")
   now?: Date;
 };
@@ -175,6 +176,12 @@ export function buildSmoothMessages(input: SmoothInput): ChatMessage[] {
           "    CAM ON → \"Dạ, bạn này cảm ơn ạ!\"). Vẫn không bịa thêm món, số lượng hay ý mới.",
         ]
       : []),
+    ...(input.guesses?.some((g) => g.length > 1)
+      ? [
+          "  - Từ khoá do camera nhận từ ký hiệu. Mỗi chỗ [a | b | c] là MỘT từ chưa chắc, khả năng cao đứng trước: chọn từ làm cả câu",
+          "    hợp nghĩa và hợp ngữ cảnh nhất, bỏ các từ kia. Không từ nào hợp thì dùng từ đứng đầu.",
+        ]
+      : []),
     `  - Trả lời bằng ${input.language}.`,
     'Chỉ trả về JSON theo đúng thứ tự: {"needs_memory": true/false, "used_memory_ids": [id đã dùng], "sentence": "..."}',
   ].join("\n");
@@ -192,7 +199,8 @@ export function buildSmoothMessages(input: SmoothInput): ChatMessage[] {
       lines.push(`- [id ${m.id}] (${when}) ${m.text}`);
     }
   }
-  lines.push(`Từ khoá đánh vần: "${input.draft.trim()}"`);
+  const words = input.guesses?.map((g) => (g.length > 1 ? `[${g.join(" | ")}]` : g[0])).join(" ") ?? input.draft.trim();
+  lines.push(`Từ khoá đánh vần: "${words}"`);
   return [
     { role: "system", content: system },
     { role: "user", content: lines.join("\n") },

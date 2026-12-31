@@ -7,11 +7,13 @@ import { Dialog } from "../ui/Dialog";
 import { FingerSpell } from "../ui/FingerSpell";
 import { Icon } from "../ui/Icon";
 import { useLive } from "../ui/hooks";
+import { useRoom } from "../state/room";
 
 const recent = () => listMessages(60);
 const save = (text: string) => addMessage("partner", text, null).catch((err) => console.warn("Không lưu được câu trả lời:", err));
 
 export function Conversation() {
+  const room = useRoom();
   const messages = useLive<Message[]>(recent, []);
   const [draft, setDraft] = useState("");
   const [signing, setSigning] = useState<string | null>(null);
@@ -23,7 +25,11 @@ export function Conversation() {
   function send() {
     const clean = draft.trim();
     if (!clean) return;
-    save(clean);
+    // Trong phòng, ô này là để chính người cầm máy nhắn cho mọi người; ngoài phòng thì người đối diện gõ vào.
+    if (room.inRoom) {
+      room.say(clean);
+      addMessage("me", clean, null).catch((err) => console.warn("Không lưu được lời nhắn:", err));
+    } else save(clean);
     setDraft("");
   }
 
@@ -39,6 +45,7 @@ export function Conversation() {
             </p>
           ) : (
             <button key={m.id} className="said" title={t("showSigns")} onClick={() => setSigning(m.text)}>
+              {m.from && <small>{m.from}</small>}
               {m.text}
               <Icon name="sign" size={18} />
             </button>
@@ -57,8 +64,8 @@ export function Conversation() {
           value={draft}
           rows={2}
           maxLength={300}
-          placeholder={t("partnerPlaceholder")}
-          aria-label={t("partnerTitle")}
+          placeholder={t(room.inRoom ? "roomPlaceholder" : "partnerPlaceholder")}
+          aria-label={t(room.inRoom ? "roomPlaceholder" : "partnerTitle")}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;

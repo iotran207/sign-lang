@@ -13,15 +13,19 @@ import type { Mood } from "../scene/engine";
 import { useModel } from "../state/models";
 import { useMotionModel } from "../state/motions";
 import { useSettings } from "../state/settings";
+import { useRoom } from "../state/room";
+import { Dialog } from "../ui/Dialog";
 import { Icon, type IconName } from "../ui/Icon";
 import { Scene } from "../ui/Scene";
 import { useWide } from "../ui/hooks";
-import { useHandCamera, type Facing, type FrameInfo } from "../vision/useHandCamera";
+import { useHandCamera, type CameraStatus, type Facing, type FrameInfo } from "../vision/useHandCamera";
 import { useMotionClips } from "../vision/useMotionClips";
 import { useSignRecognizer } from "../vision/useSignRecognizer";
 import { Consent } from "./Consent";
 import { Conversation, PartnerSheet } from "./Conversation";
 import { Menu } from "./Menu";
+import { PartnerCam } from "./PartnerCam";
+import { Workspace } from "./Workspace";
 
 // Tự nói hộ: hạ tay chừng này là hết câu; sau đó hiện câu một nhịp để kịp bấm huỷ rồi mới nói.
 const SENTENCE_GAP_MS = 2_500;
@@ -40,16 +44,23 @@ export function TalkScreen() {
   const wide = useWide();
   const [facing, setFacing] = useState<Facing>("user");
   const [text, setText] = useState("");
-  const [open, setOpen] = useState<"menu" | "partner" | null>(null);
+  const [open, setOpen] = useState<"menu" | "partner" | "room" | null>(() => (location.hash.startsWith("#phong=") ? "room" : null));
   const [chatting, setChatting] = useState(false);
   const [message, setMessage] = useState("");
   const [spoken, setSpoken] = useState("");
   const [drawn, setDrawn] = useState(false); // cảnh 3D đã vẽ được kính; chưa thì các nút tự tô nền đặc
   const chat = useChat();
-  const ai = useAssistant();
+  const nearby = useRoom();
+  const ai = useAssistant(nearby.say);
   const { phase } = ai;
   // Đang nhắn tin hoặc mở hộp thoại: camera vẫn chạy (khỏi mở lại) nhưng bỏ qua ký hiệu và nhả micro cho bàn phím.
-  const paused = chatting || open !== null;
+  // Facecam: both = hai camera cùng mở; turns = máy chỉ mở được một camera một lúc nên hai bên đổi lượt.
+  const [duo, setDuo] = useState<"off" | "both" | "turns">("off");
+  const [turn, setTurn] = useState<"me" | "partner">("me");
+  const [duoNote, setDuoNote] = useState<string | null>(null);
+  const theirTurn = duo === "turns" && turn === "partner";
+  const away = chatting || open !== null;
+  const paused = away || theirTurn;
   const [mode, setMode] = useState<Mode>(() => (kvGet("signMode") === "motion" ? "motion" : "letters"));
   const motionMode = mode === "motion";
   const motionModel = useMotionModel(motionMode);
@@ -131,8 +142,37 @@ export function TalkScreen() {
   const clap = () => {
     if (text.trim() && (phase.kind === "idle" || phase.kind === "error")) start(text);
   };
-  const camera = useHandCamera({ facing, onFeatures: handleFeatures, onBody: motionMode ? handleBody : undefined, onClap: settings.clapToComplete && !paused ? clap : undefined });
+  const camera = useHandCamera({ facing, enabled: !theirTurn, onFeatures: handleFeatures, onBody: motionMode ? handleBody : undefined, onClap: settings.clapToComplete && !paused ? clap : undefined });
   const blocked = camera.status === "ask" || camera.status === "error" || camera.status === "broken";
+
+  // ---------- Facecam ----------
+  const takeTurns = () => {
+    setDuo("turns");
+    setTurn("me");
+    setDuoNote("duoTurns");
+    camera.retry(); // camera chính có thể đã bị máy ngắt khi mở camera kia
+  };
+  const watchPartner = (status: CameraStatus, muted: boolean) => {
+    if (duo !== "both") return;
+    if (status === "none") {
+      setDuo("off");
+      setDuoNote("duoOneCamera");
+    } else if (status === "error" || muted) takeTurns();
+  };
+  useEffect(() => {
+    if (duo === "both" && (camera.muted || camera.status === "error")) takeTurns();
+  }, [duo, camera.muted, camera.status]);
+  // Mình nói xong thì tới lượt họ
+  const wasSpeaking = useRef(false);
+  useEffect(() => {
+    if (wasSpeaking.current && !ai.speaking && duo === "turns") setTurn("partner");
+    wasSpeaking.current = ai.speaking;
+  }, [ai.speaking, duo]);
+  useEffect(() => {
+    if (!duoNote) return;
+    const timer = setTimeout(() => setDuoNote(null), 6_000);
+    return () => clearTimeout(timer);
+  }, [duoNote]);
 
   const mood: Mood = ai.speaking
     ? "speaking"
@@ -146,8 +186,9 @@ export function TalkScreen() {
             ? "listening"
             : "idle";
 
-  const motionNote =
-    camera.body === "broken"
+  const motionNote = theirTurn
+    ? null
+    : camera.body === "broken"
       ? "modelError"
       : camera.status !== "on" || camera.body === "loading" || !motionModel
         ? "motionLoading"
@@ -176,10 +217,12 @@ export function TalkScreen() {
           ? phase.draft
           : ai.speaking
             ? spoken
-            : blocked
+            : theirTurn
+              ? t("duoTheirTurn")
+              : blocked
               ? t(camera.status === "ask" ? "cameraAsk" : camera.status === "broken" ? "modelError" : "cameraError")
               : draft || (ghost ? "" : camera.status === "loading" ? t("loading") : t(motionMode ? "motionHint" : settings.interpreter ? "interpreterHint" : "draftHint"));
-  const quiet = phase.kind === "loading" || (composing && !draft && !ghost);
+  const quiet = phase.kind === "loading" || (composing && theirTurn) || (composing && !draft && !ghost);
 
   const stage = useRef<HTMLElement>(null);
   const caption = useRef<HTMLDivElement>(null);
@@ -244,7 +287,7 @@ export function TalkScreen() {
   return (
     <div className={drawn ? "talk" : "talk plain"}>
       <main className="stage" ref={stage} style={{ "--pet": `${petSize}px` } as CSSProperties}>
-        <video ref={camera.videoRef} className={facing === "user" ? "feed mirror" : "feed"} playsInline muted autoPlay hidden={blocked} />
+        <video ref={camera.videoRef} className={facing === "user" ? "feed mirror" : "feed"} playsInline muted autoPlay hidden={blocked || theirTurn} />
         <Scene stage={stage} video={camera.video} mood={mood} mirror={facing === "user"} petSize={petSize} drawHand={camera.drawHand} onDrawn={setDrawn} />
 
         <div className="top">
@@ -262,6 +305,34 @@ export function TalkScreen() {
             <Icon name="camera" />
           </button>
         </div>
+        <div className="side-tools">
+          <button id="g-duo" data-glass={duo === "off" ? "soft" : "main"} className="round big" aria-label={t("duo")} title={t("duo")} aria-pressed={duo !== "off"} onClick={() => (setDuo(duo === "off" ? "both" : "off"), setTurn("me"), setDuoNote(null))}>
+            <Icon name="duo" />
+          </button>
+          <button id="g-room" data-glass={nearby.inRoom ? "main" : "soft"} className="round big" aria-label={t("room")} title={t("room")} onClick={() => setOpen("room")}>
+            <Icon name="nearby" />
+            {nearby.requests.length > 0 && <b className="badge">{nearby.requests.length}</b>}
+          </button>
+        </div>
+        {duo !== "off" && (
+          <PartnerCam
+            facing={facing === "user" ? "environment" : "user"}
+            motionMode={motionMode}
+            enabled={duo === "both" || theirTurn}
+            turns={duo === "turns"}
+            paused={away}
+            other={camera.currentCamera}
+            onStatus={watchPartner}
+            onSentence={() => duo === "turns" && setTurn("me")}
+            onTap={() => setTurn(theirTurn ? "me" : "partner")}
+          />
+        )}
+        {nearby.incoming && (
+          <button className="incoming" aria-live="polite" onClick={() => (nearby.dismiss(), !wide && setOpen("partner"))}>
+            <small>{nearby.incoming.from}</small>
+            {nearby.incoming.text}
+          </button>
+        )}
 
         <div className="bottom">
           <button id="pet" className="pet" aria-label={t(chatting ? "closeChat" : "askMascot")} onClick={toggleChat}>
@@ -289,6 +360,7 @@ export function TalkScreen() {
                 ))}
               </div>
             )}
+            {duoNote && composing && <p className="note">{t(duoNote)}</p>}
             {ai.toast && composing && <p className="note">{ai.toast}</p>}
             {phase.kind === "suggestion" &&
               phase.used.map((m) => (
@@ -326,7 +398,7 @@ export function TalkScreen() {
                 </button>
               ) : (
                 !wide && (
-                  <button id="g-left" data-glass="soft" className="round big" aria-label={t("partnerReply")} onClick={() => setOpen("partner")}>
+                  <button id="g-left" data-glass="soft" className="round big" aria-label={t(nearby.inRoom ? "conversation" : "partnerReply")} onClick={() => setOpen("partner")}>
                     <Icon name="chat" />
                   </button>
                 )
@@ -347,7 +419,15 @@ export function TalkScreen() {
       </main>
 
       {wide && <Conversation />}
-      {open === "partner" && <PartnerSheet onClose={() => setOpen(null)} />}
+      {open === "partner" &&
+        (nearby.inRoom ? (
+          <Dialog title={t("conversation")} onClose={() => setOpen(null)}>
+            <Conversation />
+          </Dialog>
+        ) : (
+          <PartnerSheet onClose={() => setOpen(null)} />
+        ))}
+      {open === "room" && <Workspace onClose={() => setOpen(null)} />}
       {open === "menu" && <Menu onClose={() => setOpen(null)} />}
       <Consent phase={phase} onToggle={ai.toggle} onNever={ai.neverUse} onConfirm={ai.confirm} onClose={ai.cancel} />
     </div>

@@ -32,7 +32,10 @@ export function assistantErrorText(err: unknown) {
   return t("errNetwork");
 }
 
-export function useAssistant() {
+// onSpoken: gọi khi người dùng chốt đọc một câu (để gửi cho các máy trong phòng)
+export function useAssistant(onSpoken?: (sentence: string) => void) {
+  const spoken = useRef(onSpoken);
+  spoken.current = onSpoken;
   const { settings, apiKey } = useSettings();
   const [phase, setPhase] = useState<AssistantPhase>({ kind: "idle" });
   const [toast, setToast] = useState<string | null>(null);
@@ -145,6 +148,7 @@ export function useAssistant() {
       if (!clean) return;
       const turn = ++speakCount.current;
       setSpeaking(true);
+      spoken.current?.(clean);
       speak(clean, language).then((heard) => {
         if (turn === speakCount.current) setSpeaking(false); // câu mới đã ngắt câu này thì vẫn đang nói
         if (!heard) setToast(t("noVoice", { language: language.name }));
