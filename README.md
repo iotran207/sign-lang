@@ -61,6 +61,8 @@ cp .env.example .env.local   # không bắt buộc; key cũng điền được t
 npm run dev                  # http://localhost:5173
 ```
 
+**Trên điện thoại:** bấm đúp `start-dien-thoai.cmd` (hoặc `cd app && npm run phone`), rồi quét mã QR bằng camera điện thoại chung Wi-Fi. Trình duyệt cảnh báo một lần vì chứng chỉ tự tạo. Bản này không kèm key. App không còn dùng Expo nên không mở được bằng Expo Go.
+
 Lần chạy đầu cần mạng để tải bộ nhận diện bàn tay (7,8 MB) và khung xương (5,8 MB) vào `app/public/vision/`; sau đó phần nhận tay không cần mạng.
 
 > ⚠️ `npm run build` không nhúng key. `npx vite build --mode app` (dành cho Android, Windows) có nhúng: ai có file cài đều lấy ra được, nên hãy đặt giới hạn chi tiêu cho key.

@@ -66,7 +66,7 @@ Chưa bắt đầu. Dự định Electron và electron-builder, trang phục v�
 - **Workspace:** `room/room.ts` (chủ phòng, xin vào, chuyển lời), `room/network.ts` (mã phòng băm từ địa chỉ Internet chung của Wi-Fi, hỏi qua STUN của Google), `state/room.tsx`. Dùng máy chủ công cộng của PeerJS để các máy tìm nhau; đặt máy chủ riêng bằng `VITE_PEER_SERVER`. Đã thử hai trình duyệt với máy chủ PeerJS chạy tại chỗ, chưa thử máy chủ công cộng và chưa thử mạng thật.
 - **Chưa phải Bluetooth.** Trang web không được phép tự phát tín hiệu Bluetooth. Muốn kết nối không cần Internet thì làm ở bản Android bằng Nearby Connections của Google.
 - Mạng trường học hay 4G có thể gộp nhiều người lạ chung một địa chỉ, nên bước chủ phòng đồng ý là bắt buộc, đừng bỏ.
-- Điện thoại mở app qua mạng cần `https` mới dùng được camera, nên phải đưa bản web lên một chỗ có https trước khi thử nhiều máy.
+- Thử trên điện thoại: `npm run phone` (scripts/phone.mjs) chạy bản build qua https trong mạng Wi-Fi và in mã QR.
 - Còn thiếu: chuyển ký hiệu và model đã dạy sang máy khác, hiện câu nói lên màn hình lớn.
 
 ### 8. Linh vật ký lại câu ở "Họ trả lời"

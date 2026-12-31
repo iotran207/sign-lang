@@ -5,6 +5,7 @@ node_modules/
 
 # Sinh ra khi build
 dist/
+dist-phone/
 release/
 public/vision/
 
