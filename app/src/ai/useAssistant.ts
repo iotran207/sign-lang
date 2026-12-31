@@ -1,4 +1,4 @@
-// Luồng trợ thủ AI: người dùng chỉ đánh vần vài từ khoá → chọn ghi chú cũ liên quan (trên máy) → DeepSeek
+// Luồng trợ thủ AI: người dùng chỉ đánh vần vài từ khoá → chọn ghi chú cũ liên quan (trên máy) → OpenAI
 // tự phân tích và viết câu hoàn chỉnh → người dùng bấm đọc thì đọc to, lưu lịch sử và tóm tắt thành ghi chú.
 // Ghi chú bị chặn không bao giờ được gửi; người dùng có thể bỏ từng ghi chú khỏi câu trả lời hoặc bật
 // "hỏi trước khi dùng ghi chú" ở màn Trợ lý.
@@ -9,7 +9,7 @@ import { speak } from "../lib/speak";
 import { findLanguage } from "../lib/translate";
 import { pickMemories, type Memory } from "../memory/retrieve";
 import { useSettings } from "../state/settings";
-import { DeepSeekError, extractMemories, smoothSentence } from "./deepseek";
+import { AIError, extractMemories, smoothSentence } from "./openai";
 
 // Chỉ gửi vài tin của cuộc trò chuyện đang diễn ra: tin cũ hơn đã nằm trong ghi chú (nếu đáng nhớ), gửi kèm thì
 // AI hay lặp lại chủ đề cũ vào câu mới.
@@ -25,7 +25,7 @@ export type AssistantPhase =
   | { kind: "error"; draft: string; message: string; allowed: Memory[] };
 
 export function assistantErrorText(err: unknown) {
-  const msg = err instanceof DeepSeekError ? err.message : "";
+  const msg = err instanceof AIError ? err.message : "";
   if (msg === "missingKey") return t("errMissingKey");
   if (msg === "badKey") return t("errBadKey");
   if (msg === "timeout") return t("errTimeout");
@@ -153,8 +153,7 @@ export function useAssistant() {
       const msg = await addMessage("me", clean, draft);
       if (!settings.autoMemory || !apiKey) return;
       try {
-        // Chạy nền, không ai chờ → không cần gửi dự phòng, đỡ tốn token.
-        const items = await extractMemories({ apiKey, hedgeDelaysMs: [] }, msg.text, msg.role);
+        const items = await extractMemories({ apiKey, background: true }, msg.text, msg.role);
         if (!items.length) return;
         await addMemories(items);
         setToast(t("remembered", { text: items.map((m) => m.text).join("; ") }));

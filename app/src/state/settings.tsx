@@ -51,8 +51,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const [apiKey, setApiKey] = useState(() => keys().deepseek);
-  const refreshKeys = useCallback(() => setApiKey(keys().deepseek), []);
+  const [apiKey, setApiKey] = useState(() => keys().openai);
+  const refreshKeys = useCallback(() => setApiKey(keys().openai), []);
   const value = useMemo(() => ({ settings, update, apiKey, refreshKeys }), [settings, update, apiKey, refreshKeys]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

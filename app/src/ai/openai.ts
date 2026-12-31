@@ -1,14 +1,14 @@
-// Gọi thẳng DeepSeek API từ điện thoại (không qua server riêng). API key do người dùng nhập,
-// chỉ lưu trên máy. Chỉ gửi chữ — không bao giờ gửi hình ảnh camera.
+// Gọi thẳng OpenAI API từ máy người dùng (không qua server riêng). API key do người dùng nhập, chỉ lưu trên máy.
+// Chỉ gửi chữ — không bao giờ gửi hình ảnh camera.
 import type { Memory } from "../memory/retrieve";
 
-export const DEEPSEEK_URL = "https://api.deepseek.com/chat/completions";
-export const DEFAULT_MODEL = "deepseek-flash";
-const TIMEOUT_MS = 45_000;
-// Thời gian chờ hàng đợi của DeepSeek dao động rất mạnh giữa các request (0,5 s → >40 s) dù câu trả lời chỉ vài
-// chục token. Vì vậy gửi dự phòng: request đầu chưa xong sau 2,5 s thì gửi thêm bản thứ hai, 6 s thì bản thứ ba;
-// lấy bản về trước, huỷ phần còn lại. Câu ngắn nên tốn thêm rất ít token.
-export const HEDGE_DELAYS_MS = [2_500, 6_000];
+export const OPENAI_URL = "https://api.openai.com/v1/responses";
+// Đo 24 bộ từ khoá không dấu ngày 31/12/2026: Sol bản ultrafast viết xong trong 0,85 giây và đúng ý cả 24; gpt-6-luna nhanh
+// tương đương nhưng sai nghĩa ("MAT VI" → "Mát vị"). Ultrafast chỉ chạy ở /v1/responses, không chạy ở /v1/chat/completions.
+export const DEFAULT_MODEL = "gpt-6.2-sol";
+const TIMEOUT_MS = 20_000;
+// Bản đầu chưa xong sau 2,5 giây (hiếm), hoặc bị từ chối, thì gửi thêm một bản "fast"; lấy bản về trước, huỷ bản kia.
+export const HEDGE_DELAYS_MS = [2_500];
 
 type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{
@@ -18,9 +18,10 @@ type FetchLike = (url: string, init: { method: string; headers: Record<string, s
   text(): Promise<string>;
 }>;
 
-export type DeepSeekConfig = { apiKey: string; model?: string; fetchFn?: FetchLike; hedgeDelaysMs?: number[]; timeoutMs?: number };
+// background: việc chạy nền, không ai chờ → dùng giá thường, không gửi dự phòng.
+export type AIConfig = { apiKey: string; background?: boolean; model?: string; fetchFn?: FetchLike; hedgeDelaysMs?: number[]; timeoutMs?: number };
 
-export class DeepSeekError extends Error {
+export class AIError extends Error {
   constructor(
     message: string,
     public status?: number,
@@ -30,38 +31,40 @@ export class DeepSeekError extends Error {
 }
 
 // Lỗi do phía mình (key sai, request sai) — gửi lại cũng vô ích nên báo ngay. 429/5xx/lỗi mạng thì còn thử bản khác.
+// Riêng tài khoản không được dùng ultrafast (lỗi nhắc tới service_tier) thì thử lại bằng bản "fast".
 function isFatal(err: unknown) {
-  return err instanceof DeepSeekError && err.status !== undefined && err.status < 500 && err.status !== 429;
+  return !(err instanceof AIError && err.message.includes("service_tier")) && err instanceof AIError && err.status !== undefined && err.status < 500 && err.status !== 429;
 }
 
 // Gửi yêu cầu (kèm các bản dự phòng) và trả về object JSON do model sinh ra.
-export async function chatJSON<T>(config: DeepSeekConfig, messages: ChatMessage[], maxTokens = 400): Promise<T> {
-  if (!config.apiKey) throw new DeepSeekError("missingKey");
+export async function chatJSON<T>(config: AIConfig, messages: ChatMessage[], maxTokens = 800): Promise<T> {
+  if (!config.apiKey) throw new AIError("missingKey");
   const fetchFn: FetchLike = config.fetchFn ?? ((url, init) => fetch(url, init));
-  const hedges = config.hedgeDelaysMs ?? HEDGE_DELAYS_MS;
-  const init = {
+  const hedges = config.background ? [] : (config.hedgeDelaysMs ?? HEDGE_DELAYS_MS);
+  const request = (tier: string) => ({
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.apiKey}` },
     body: JSON.stringify({
       model: config.model || DEFAULT_MODEL,
-      messages,
-      response_format: { type: "json_object" },
-      thinking: { type: "disabled" }, // tắt chế độ suy nghĩ để trả lời nhanh
-      temperature: 0.3,
-      max_tokens: maxTokens,
-      stream: false,
+      input: messages,
+      text: { format: { type: "json_object" } },
+      reasoning: { effort: "low" }, // mức thấp nhất model này nhận
+      max_output_tokens: maxTokens, // tính cả phần suy nghĩ, nên để dư
+      service_tier: tier,
+      store: false, // không lưu hội thoại trên máy chủ OpenAI
     }),
-  };
+  });
 
-  const attempt = async (signal: AbortSignal): Promise<T> => {
-    const res = await fetchFn(DEEPSEEK_URL, { ...init, signal });
+  const attempt = async (signal: AbortSignal, tier: string): Promise<T> => {
+    const res = await fetchFn(OPENAI_URL, { ...request(tier), signal });
     if (!res.ok) {
       const detail = await res.text().catch(() => "");
-      throw new DeepSeekError(res.status === 401 ? "badKey" : `HTTP ${res.status} ${detail.slice(0, 200)}`, res.status);
+      throw new AIError(res.status === 401 ? "badKey" : `HTTP ${res.status} ${detail.slice(0, 200)}`, res.status);
     }
     const data = await res.json();
-    const content: string | undefined = data?.choices?.[0]?.message?.content;
-    if (!content?.trim()) throw new DeepSeekError("emptyResponse");
+    const message = data?.output?.find((o: any) => o.type === "message");
+    const content: string | undefined = message?.content?.find((c: any) => c.type === "output_text")?.text;
+    if (!content?.trim()) throw new AIError("emptyResponse");
     return parseJSON<T>(content);
   };
 
@@ -87,7 +90,7 @@ export async function chatJSON<T>(config: DeepSeekConfig, messages: ChatMessage[
       pending++;
       const controller = new AbortController();
       controllers.push(controller);
-      attempt(controller.signal).then(
+      attempt(controller.signal, config.background ? "default" : launched === 1 ? "ultrafast" : "fast").then(
         (value) => finish(() => resolve(value)),
         (err) => {
           pending--;
@@ -104,7 +107,7 @@ export async function chatJSON<T>(config: DeepSeekConfig, messages: ChatMessage[
     launch();
     hedges.forEach((ms) => timers.push(setTimeout(launch, ms)));
     // Có nơi báo huỷ fetch bằng lỗi riêng (không phải AbortError), nên tự đánh dấu hết giờ ở đây.
-    timers.push(setTimeout(() => finish(() => reject(new DeepSeekError("timeout"))), config.timeoutMs ?? TIMEOUT_MS));
+    timers.push(setTimeout(() => finish(() => reject(new AIError("timeout"))), config.timeoutMs ?? TIMEOUT_MS));
   });
 }
 
@@ -114,7 +117,7 @@ export function parseJSON<T>(content: string): T {
   const raw = (fenced ? fenced[1] : content).trim();
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");
-  if (start < 0 || end < start) throw new DeepSeekError("badJson");
+  if (start < 0 || end < start) throw new AIError("badJson");
   return JSON.parse(raw.slice(start, end + 1)) as T;
 }
 
@@ -196,10 +199,10 @@ export function buildSmoothMessages(input: SmoothInput): ChatMessage[] {
   ];
 }
 
-export async function smoothSentence(config: DeepSeekConfig, input: SmoothInput): Promise<SmoothResult> {
-  const out = await chatJSON<{ needs_memory?: unknown; sentence?: unknown; used_memory_ids?: unknown }>(config, buildSmoothMessages(input), 300);
+export async function smoothSentence(config: AIConfig, input: SmoothInput): Promise<SmoothResult> {
+  const out = await chatJSON<{ needs_memory?: unknown; sentence?: unknown; used_memory_ids?: unknown }>(config, buildSmoothMessages(input));
   const sentence = typeof out.sentence === "string" ? out.sentence.trim() : "";
-  if (!sentence) throw new DeepSeekError("emptyResponse");
+  if (!sentence) throw new AIError("emptyResponse");
   const allowed = new Set(input.memories.map((m) => m.id));
   // AI đã tự kết luận không cần ghi chú thì không gắn nhãn "đã dùng ghi chú" dù nó lỡ liệt kê id.
   const used =
@@ -234,12 +237,12 @@ export function buildExtractMessages(text: string, role: "me" | "partner", now =
 }
 
 export async function extractMemories(
-  config: DeepSeekConfig,
+  config: AIConfig,
   text: string,
   role: "me" | "partner",
   now = new Date(),
 ): Promise<ExtractedMemory[]> {
-  const out = await chatJSON<{ memories?: unknown }>(config, buildExtractMessages(text, role, now), 500);
+  const out = await chatJSON<{ memories?: unknown }>(config, buildExtractMessages(text, role, now), 1_500);
   if (!Array.isArray(out.memories)) return [];
   return out.memories
     .filter((m: any) => m && typeof m.text === "string" && m.text.trim())

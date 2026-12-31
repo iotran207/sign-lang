@@ -12,7 +12,7 @@ Nhánh `app-da-nen-tang` đang viết lại app cũ (Expo) thành một app web 
 
 ```bash
 cd app && npm install && npm run dev      # http://localhost:5173, cần webcam
-npm run typecheck && npm test             # 65 test
+npm run typecheck && npm test             # 66 test
 cd .. && pytest -q training/tests         # 13 test, cần numpy, pytest, scikit-learn
 ```
 
@@ -29,13 +29,10 @@ Không có webcam thì mở Chrome với `--use-fake-device-for-media-stream --u
 
 ## Việc cần làm
 
-### 1. Đổi AI viết câu sang GPT-6.2 Sol
-Chủ dự án thấy DeepSeek viết kém và đã chọn hướng này, nhưng chưa làm.
-- Sửa `app/src/ai/deepseek.ts` (đang gọi `api.deepseek.com`, model `deepseek-flash`): dùng `https://api.openai.com/v1/chat/completions`, model `gpt-6.2-sol`, `reasoning_effort: "low"` (model này không nhận `none`), thử `service_tier: "fast"`.
-- Bỏ tham số `thinking` của DeepSeek. Token suy nghĩ tính vào giới hạn đầu ra, nên giới hạn 300–500 hiện tại có thể làm câu trả lời bị rỗng. Kiểm tra lại `temperature` có được chấp nhận không.
-- `HEDGE_DELAYS_MS` gửi thêm bản dự phòng sau 2,5 và 6 giây: hợp với DeepSeek, nhưng với Sol thì tốn tiền gấp đôi, gấp ba.
-- Đổi theo: `state/keys.ts`, `.env.example`, `vite.config.ts` (danh sách `KEYS` không được nhúng vào bản web), `start-handspeak.cmd`, các chuỗi có chữ DeepSeek trong `appStrings.ts` (gồm cả thông báo quyền riêng tư), `tests/deepseek.test.ts`, README.
-- Nên thử 20–30 bộ từ khoá không dấu, có cả chữ nhận nhầm (U/R, H/K), so với DeepSeek.
+### 1. AI viết câu: đã chuyển sang GPT-6.2 Sol (31/12/2026)
+`app/src/ai/openai.ts` gọi `/v1/responses`, mức suy nghĩ `low`, chế độ `ultrafast`; bị từ chối hoặc quá 2,5 giây thì gửi thêm bản `fast`. Đo 24 bộ từ khoá: thường 0,85 giây, đúng ý cả 24. Còn lại:
+- Giá Ultrafast được cho là tăng gấp đôi từ 1/3/2027 (nguồn ngoài, cần xem lại trang của OpenAI). Lúc đó cân nhắc đổi sang `fast`.
+- Giọng đọc mới là chỗ chờ lâu nhất: Eleven v4 mất 1,6–3,7 giây vì app tải xong cả câu mới phát. `eleven_v4_turbo` qua `/stream` có tiếng sau 0,2 giây.
 
 ### 2. Chuyển nốt hai màn từ app cũ
 - **Dạy ký hiệu:** `mobile/src/screens/StudioScreen.tsx` ở commit cũ (dạy, ghi mẫu, huấn luyện, thử, quản lý model). Phần lõi đã có sẵn: `lib/trainer.ts`, `db.ts`, `state/models.tsx`, `ui/ask.tsx`, chuỗi giao diện. Nên chạy huấn luyện trong Web Worker để không khựng màn hình.

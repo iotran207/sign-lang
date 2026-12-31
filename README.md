@@ -4,7 +4,7 @@ App nhận diện chữ cái ký hiệu tay (ASL) và **995 từ ký hiệu Vi�
 
 > **Đang viết lại giao diện.** Màn chính đã xong; màn Dạy ký hiệu và Ghi chú chưa chuyển sang. Trạng thái và việc còn thiếu: [HANDOFF.md](HANDOFF.md).
 
-Phần nhận diện chạy **ngay trên máy người dùng** (không có server riêng, hình ảnh không rời máy). Chỉ bước viết câu/tóm tắt ghi chú gọi DeepSeek API và chỉ gửi chữ; giọng đọc ElevenLabs nhận câu cần đọc.
+Phần nhận diện chạy **ngay trên máy người dùng** (không có server riêng, hình ảnh không rời máy). Chỉ bước viết câu/tóm tắt ghi chú gọi OpenAI API và chỉ gửi chữ; giọng đọc ElevenLabs nhận câu cần đọc.
 
 ## Cách hoạt động
 

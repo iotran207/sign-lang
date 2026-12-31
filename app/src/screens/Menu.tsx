@@ -9,7 +9,7 @@ import { useSettings } from "../state/settings";
 import { Dialog } from "../ui/Dialog";
 
 const KEYS: [keyof Keys, string][] = [
-  ["deepseek", "keyDeepseek"],
+  ["openai", "keyOpenai"],
   ["elevenLabs", "keyElevenLabs"],
   ["voice", "keyVoice"],
 ];

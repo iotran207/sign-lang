@@ -1,9 +1,9 @@
-// Đổi cài đặt bằng cách nhắn cho linh vật: DeepSeek hiểu câu nói, còn app tự kiểm tra và áp dụng.
+// Đổi cài đặt bằng cách nhắn cho linh vật: AI hiểu câu nói, còn app tự kiểm tra và áp dụng.
 // AI chỉ được đề nghị xoá dữ liệu; màn hình luôn hỏi lại người dùng trước khi xoá.
 import { UI_LANGUAGES } from "../lib/i18n";
 import { TARGET_LANGUAGES } from "../lib/translate";
 import type { Settings } from "../state/settings";
-import { chatJSON, type DeepSeekConfig } from "./deepseek";
+import { chatJSON, type AIConfig } from "./openai";
 
 export const MAX_CONTEXT = 120;
 const HISTORY_FOR_AI = 6;
@@ -57,8 +57,8 @@ export function buildSettingsMessages(settings: Settings, history: ChatBubble[],
   ];
 }
 
-export async function askSettings(config: DeepSeekConfig, settings: Settings, history: ChatBubble[], text: string): Promise<SettingsReply> {
-  const out = await chatJSON<{ reply?: unknown; changes?: unknown; action?: unknown }>(config, buildSettingsMessages(settings, history, text), 300);
+export async function askSettings(config: AIConfig, settings: Settings, history: ChatBubble[], text: string): Promise<SettingsReply> {
+  const out = await chatJSON<{ reply?: unknown; changes?: unknown; action?: unknown }>(config, buildSettingsMessages(settings, history, text));
   return {
     reply: typeof out.reply === "string" ? out.reply.trim() : "",
     changes: cleanChanges(out.changes, settings),

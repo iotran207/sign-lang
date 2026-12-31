@@ -34,15 +34,15 @@ if errorlevel 1 (
 for /f "delims=" %%v in ('node -v') do echo Node.js %%v - OK
 
 echo.
-echo === 2/4  API key cho tro thu AI (DeepSeek) ===
+echo === 2/4  API key cho tro thu AI (OpenAI) ===
 if exist ".env.local" (
   echo Da co app\.env.local - giu nguyen.
 ) else (
   echo Chua co file app\.env.local.
-  echo Dan DeepSeek API key vao day roi Enter. Bo trong + Enter neu khong dung AI
+  echo Dan OpenAI API key vao day roi Enter. Bo trong + Enter neu khong dung AI
   echo ^(app van nhan dien ky hieu tay, chi tat nut "Noi giup minh"^).
-  set "DSKEY="
-  set /p "DSKEY=API key: "
+  set "OAKEY="
+  set /p "OAKEY=API key: "
   echo Dan ElevenLabs API key ^(giong doc de thuong^). Bo trong + Enter neu dung giong cua may.
   set "ELKEY="
   set /p "ELKEY=ElevenLabs API key: "
@@ -82,11 +82,11 @@ node -e "const [a,b]=process.versions.node.split('.').map(Number);process.exit(a
 exit /b %errorlevel%
 
 :write_env
-if "%DSKEY%"=="" (
-  >".env.local" echo VITE_DEEPSEEK_API_KEY=
+if "%OAKEY%"=="" (
+  >".env.local" echo VITE_OPENAI_API_KEY=
   echo Bo qua - tro thu AI se tat. Muon bat sau: sua file app\.env.local roi chay lai.
 ) else (
-  >".env.local" echo VITE_DEEPSEEK_API_KEY=%DSKEY%
+  >".env.local" echo VITE_OPENAI_API_KEY=%OAKEY%
   echo Da luu key vao app\.env.local ^(file nay khong duoc dua len git^).
 )
 >>".env.local" echo VITE_ELEVENLABS_API_KEY=%ELKEY%

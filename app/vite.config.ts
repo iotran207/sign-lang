@@ -1,7 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-const KEYS = ["VITE_DEEPSEEK_API_KEY", "VITE_ELEVENLABS_API_KEY", "VITE_ELEVENLABS_VOICE_ID"];
+const KEYS = ["VITE_OPENAI_API_KEY", "VITE_ELEVENLABS_API_KEY", "VITE_ELEVENLABS_VOICE_ID"];
 
 export default defineConfig(({ command, mode }) => ({
   base: "./", // chạy được cả trong Electron, Capacitor và khi đặt web ở thư mục con

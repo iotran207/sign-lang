@@ -1,6 +1,6 @@
 // Toàn bộ dữ liệu nằm trên máy (IndexedDB): mẫu huấn luyện, model cá nhân, lịch sử trò chuyện, trí nhớ, âm thanh đã tải.
 import { Dexie, type Table } from "dexie";
-import type { ExtractedMemory } from "./ai/deepseek";
+import type { ExtractedMemory } from "./ai/openai";
 import type { ModelJson } from "./lib/classifier";
 import type { Memory } from "./memory/retrieve";
 

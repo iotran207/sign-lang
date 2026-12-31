@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { DEEPSEEK_URL, buildSmoothMessages, extractMemories, parseJSON, smoothSentence } from "../src/ai/deepseek";
+import { OPENAI_URL, buildSmoothMessages, extractMemories, parseJSON, smoothSentence } from "../src/ai/openai";
 import type { Memory } from "../src/memory/retrieve";
 
 function fakeFetch(content: string, status = 200) {
@@ -9,7 +9,7 @@ function fakeFetch(content: string, status = 200) {
     return {
       ok: status === 200,
       status,
-      json: async () => ({ choices: [{ message: { content } }] }),
+      json: async () => ({ output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: content }] }] }),
       text: async () => "error",
     };
   };
@@ -50,11 +50,10 @@ test("smoothSentence gửi đúng request và lọc id lạ", async () => {
     { draft: "dau xuong", recent: [], memories: [accident], language: "Tiếng Việt" },
   );
   expect(out).toEqual({ sentence: "Tôi bị đau xương, 2 ngày trước tôi bị tai nạn xe.", usedMemoryIds: [7] });
-  expect(calls[0].url).toBe(DEEPSEEK_URL);
+  expect(calls[0].url).toBe(OPENAI_URL);
   expect(calls[0].init.headers.Authorization).toBe("Bearer sk-test");
   const body = JSON.parse(calls[0].init.body);
-  expect(body.response_format).toEqual({ type: "json_object" });
-  expect(body.thinking).toEqual({ type: "disabled" });
+  expect(body).toMatchObject({ model: "gpt-6.2-sol", service_tier: "ultrafast", store: false, text: { format: { type: "json_object" } } });
 });
 
 test("AI kết luận không cần ghi chú thì không gắn ghi chú đã dùng", async () => {
@@ -97,7 +96,7 @@ function slowFetch(delays: number[], status: number[] = []) {
         resolve({
           ok: s === 200,
           status: s,
-          json: async () => ({ choices: [{ message: { content: `{"sentence":"lần ${i}"}` } }] }),
+          json: async () => ({ output: [{ type: "message", content: [{ type: "output_text", text: `{"sentence":"lần ${i}"}` }] }] }),
           text: async () => "error",
         });
       }, delays[i] ?? 0);
@@ -136,6 +135,24 @@ test("lỗi 5xx thì gửi ngay bản kế tiếp; key sai thì dừng luôn", a
   const bad = slowFetch([5, 5], [401, 200]);
   await expect(smoothSentence({ apiKey: "k", fetchFn: bad.fn, hedgeDelaysMs: [5_000] }, input)).rejects.toThrow("badKey");
   expect(bad.calls.length).toBe(1);
+});
+
+test("không được dùng ultrafast thì tự chuyển sang fast; việc chạy nền dùng giá thường", async () => {
+  const tiers: string[] = [];
+  const fn = async (_url: string, init: any) => {
+    const tier = JSON.parse(init.body).service_tier;
+    tiers.push(tier);
+    const ok = tier !== "ultrafast";
+    return {
+      ok,
+      status: ok ? 200 : 400,
+      json: async () => ({ output: [{ type: "message", content: [{ type: "output_text", text: '{"sentence":"được","memories":[]}' }] }] }),
+      text: async () => "Invalid service_tier argument",
+    };
+  };
+  expect((await smoothSentence({ apiKey: "k", fetchFn: fn }, input)).sentence).toBe("được");
+  await extractMemories({ apiKey: "k", fetchFn: fn, background: true }, "a", "me");
+  expect(tiers).toEqual(["ultrafast", "fast", "default"]);
 });
 
 test("quá thời gian báo timeout (kể cả khi fetch báo huỷ bằng lỗi lạ)", async () => {

@@ -7,7 +7,7 @@ const settings: Settings = { uiLang: "vi", aiLang: "vi", autoMemory: true, askMe
 const reply = (body: unknown) => async () => ({
   ok: true,
   status: 200,
-  json: async () => ({ choices: [{ message: { content: JSON.stringify(body) } }] }),
+  json: async () => ({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(body) }] }] }),
   text: async () => "",
 });
 
