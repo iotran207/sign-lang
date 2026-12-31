@@ -15,6 +15,7 @@ export function Workspace({ onClose }: { onClose: () => void }) {
   const [code, setCode] = useState(() => cleanCode(location.hash.match(/^#phong=(\w+)/)?.[1] ?? ""));
   useEffect(() => history.replaceState(null, "", location.pathname + location.search), []);
   const [qr, setQr] = useState("");
+  const [typing, setTyping] = useState(!!code); // có mã phòng để gõ
   const on = room.status !== "off";
   const ready = !!room.name.trim();
   useEffect(() => {
@@ -27,68 +28,75 @@ export function Workspace({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog title={t("room")} onClose={onClose}>
-      <p className="muted">{t("roomHint")}</p>
-      <label className="field">
-        {t("roomName")}
-        <input value={room.name} maxLength={MAX_NAME} disabled={on} placeholder={t("roomNamePlaceholder")} onChange={(e) => room.setName(e.target.value)} />
-      </label>
-      <label className="item">
-        <span className="grow">
-          {t("roomNearby")}
-          <small aria-live="polite">{t(STATUS[room.status], { n: String(Math.max(0, room.members.length - 1)) })}</small>
-        </span>
-        <input type="checkbox" role="switch" className="switch" checked={on} disabled={!on && !ready} onChange={() => (on ? room.close() : room.open())} />
-      </label>
-
-      {room.requests.map((m) => (
-        <div key={m.id} className="ask-in">
-          <p>{t("roomAsks", { name: m.name })}</p>
-          <div className="actions">
-            <button className="button" onClick={() => room.answer(m.id, false)}>
-              {t("roomNo")}
-            </button>
-            <button className="button primary" onClick={() => room.answer(m.id, true)}>
-              {t("roomYes")}
-            </button>
-          </div>
-        </div>
-      ))}
-
-      {room.members.length > 1 && (
-        <div className="chips">
-          {room.members.map((m) => (
-            <span key={m.id} className="chip member">
-              {m.name}
-            </span>
+      {on ? (
+        <>
+          <p className="room-status" aria-live="polite">
+            {t(STATUS[room.status], { n: Math.max(0, room.members.length - 1) })}
+          </p>
+          {room.members.length > 1 && (
+            <div className="chips">
+              {room.members.map((m) => (
+                <span key={m.id} className="chip member">
+                  {m.name}
+                </span>
+              ))}
+            </div>
+          )}
+          {room.requests.map((m) => (
+            <div key={m.id} className="ask-in">
+              <p>{t("roomAsks", { name: m.name })}</p>
+              <div className="actions">
+                <button className="button" onClick={() => room.answer(m.id, false)}>
+                  {t("roomNo")}
+                </button>
+                <button className="button primary" onClick={() => room.answer(m.id, true)}>
+                  {t("roomYes")}
+                </button>
+              </div>
+            </div>
           ))}
-        </div>
-      )}
-
-      {on && room.code && (
-        <div className="room-code">
-          {qr && <img src={qr} alt={t("roomQr")} />}
-          <div>
-            <p className="muted">{t("roomCode")}</p>
-            <p className="shown">{room.code}</p>
-            <p className="muted small">{t(qr ? "roomCodeHint" : "roomCodeType")}</p>
-          </div>
-        </div>
-      )}
-      {!on && (
-        <form
-          className="reply"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (ready && code.length === CODE_LENGTH) room.open(code);
-          }}
-        >
-          <input value={code} placeholder={t("roomCodePlaceholder")} aria-label={t("roomCode")} autoCapitalize="characters" autoComplete="off" onChange={(e) => setCode(cleanCode(e.target.value))} />
-          <button className="button small primary" disabled={!ready || code.length !== CODE_LENGTH}>
-            {t("roomJoin")}
+          {room.code && (
+            <details className="room-code">
+              <summary>{t("roomInvite")}</summary>
+              {qr && <img src={qr} alt={t("roomQr")} />}
+              <p className="shown">{room.code}</p>
+              <p className="muted small">{t(qr ? "roomCodeHint" : "roomCodeType")}</p>
+            </details>
+          )}
+          <button className="button" onClick={room.close}>
+            {t("roomLeave")}
           </button>
-        </form>
+        </>
+      ) : (
+        <>
+          <p className="muted">{t("roomHint")}</p>
+          <input value={room.name} maxLength={MAX_NAME} placeholder={t("roomNamePlaceholder")} aria-label={t("roomName")} autoFocus={!room.name} onChange={(e) => room.setName(e.target.value)} />
+          {typing ? (
+            <form
+              className="reply"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (ready && code.length === CODE_LENGTH) room.open(code);
+              }}
+            >
+              <input value={code} placeholder={t("roomCodePlaceholder")} aria-label={t("roomCode")} autoCapitalize="characters" autoComplete="off" autoFocus={!!room.name} onChange={(e) => setCode(cleanCode(e.target.value))} />
+              <button className="button small primary" disabled={!ready || code.length !== CODE_LENGTH}>
+                {t("roomJoin")}
+              </button>
+            </form>
+          ) : (
+            <>
+              <button className="button primary" disabled={!ready} onClick={() => room.open()}>
+                {t("roomNearby")}
+              </button>
+              <button className="link" onClick={() => setTyping(true)}>
+                {t("roomHaveCode")}
+              </button>
+            </>
+          )}
+          <p className="muted small">{t("roomPrivacy")}</p>
+        </>
       )}
-      <p className="muted small">{t("roomPrivacy")}</p>
     </Dialog>
   );
 }

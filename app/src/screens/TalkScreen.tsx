@@ -25,6 +25,7 @@ import { Consent } from "./Consent";
 import { Conversation, PartnerSheet } from "./Conversation";
 import { Menu } from "./Menu";
 import { PartnerCam } from "./PartnerCam";
+import { Tools, type Tool } from "./Tools";
 import { Workspace } from "./Workspace";
 
 // Tự nói hộ: hạ tay chừng này là hết câu; sau đó hiện câu một nhịp để kịp bấm huỷ rồi mới nói.
@@ -36,7 +37,7 @@ const dropLastChar = (s: string) => [...s.trimEnd()].slice(0, -1).join("");
 type Mode = "letters" | "motion"; // đánh vần từng chữ / ký cả từ bằng tay, cánh tay và thân người
 const MODES: [Mode, string][] = [["letters", "modeLetters"], ["motion", "modeMotion"]];
 
-type Main = { label: string; icon?: IconName; onPress: () => void; strong?: boolean; on?: boolean };
+type Main = { label: string; icon?: IconName; onPress: () => void; strong?: boolean };
 
 export function TalkScreen() {
   const { classifier } = useModel();
@@ -44,7 +45,7 @@ export function TalkScreen() {
   const wide = useWide();
   const [facing, setFacing] = useState<Facing>("user");
   const [text, setText] = useState("");
-  const [open, setOpen] = useState<"menu" | "partner" | "room" | null>(() => (location.hash.startsWith("#phong=") ? "room" : null));
+  const [open, setOpen] = useState<"menu" | "settings" | "partner" | "room" | null>(() => (location.hash.startsWith("#phong=") ? "room" : null));
   const [chatting, setChatting] = useState(false);
   const [message, setMessage] = useState("");
   const [spoken, setSpoken] = useState("");
@@ -203,6 +204,7 @@ export function TalkScreen() {
   // ---------- Phụ đề ----------
   const composing = !chatting && phase.kind === "idle" && !ai.speaking;
   const draft = text.trim();
+  const asking = composing && !draft && !theirTurn ? nearby.requests[0] : undefined; // máy khác đang xin vào phòng
   // Chữ đang giữ hiện ngay cuối câu và đầy màu dần; đầy là chốt, lúc đó nó đã nằm trong text.
   const ghost = composing && !blocked && pred && progress > 0 && progress < 1 ? pred.display : null;
   const line = chatting
@@ -217,12 +219,14 @@ export function TalkScreen() {
           ? phase.draft
           : ai.speaking
             ? spoken
-            : theirTurn
+            : asking
+              ? t("roomAsks", { name: asking.name })
+              : theirTurn
               ? t("duoTheirTurn")
               : blocked
               ? t(camera.status === "ask" ? "cameraAsk" : camera.status === "broken" ? "modelError" : "cameraError")
               : draft || (ghost ? "" : camera.status === "loading" ? t("loading") : t(motionMode ? "motionHint" : settings.interpreter ? "interpreterHint" : "draftHint"));
-  const quiet = phase.kind === "loading" || (composing && theirTurn) || (composing && !draft && !ghost);
+  const quiet = phase.kind === "loading" || (composing && theirTurn) || (composing && !draft && !ghost && !asking);
 
   const stage = useRef<HTMLElement>(null);
   const caption = useRef<HTMLDivElement>(null);
@@ -253,25 +257,50 @@ export function TalkScreen() {
     setGuess(null);
   };
   const busy = phase.kind === "loading" || phase.kind === "suggestion" || phase.kind === "error";
-  const main: Main =
+  // Nút chính chỉ hiện khi có việc để làm; lúc rảnh, chỗ đó là nút chọn cách ký.
+  const main: Main | null =
     phase.kind === "loading"
       ? { label: t("cancel"), onPress: ai.cancel }
       : phase.kind === "error"
         ? { label: t("retry"), icon: "retry", onPress: ai.retry, strong: true }
         : phase.kind === "suggestion"
           ? { label: t("speak"), icon: "speak", onPress: speakNow, strong: true }
-          : blocked
-            ? { label: t("cameraRetry"), icon: "retry", onPress: camera.retry, strong: true }
-            : draft && !settings.interpreter
-              ? { label: t("smooth"), onPress: () => start(text), strong: true }
-              : { label: t(settings.interpreter ? "interpreterOn" : "interpreterTurnOn"), onPress: () => update({ interpreter: !settings.interpreter }), on: settings.interpreter };
+          : asking
+            ? { label: t("roomYes"), onPress: () => nearby.answer(asking.id, true), strong: true }
+            : theirTurn
+              ? { label: t("duoBack"), onPress: () => setTurn("me") }
+              : blocked
+                ? { label: t("cameraRetry"), icon: "retry", onPress: camera.retry, strong: true }
+                : draft && !settings.interpreter
+                  ? { label: t("smooth"), onPress: () => start(text), strong: true }
+                  : null;
+  const erasing = composing && !!draft && !asking && !theirTurn;
+
+  const toggleDuo = () => {
+    setDuo(duo === "off" ? "both" : "off");
+    setTurn("me");
+    setDuoNote(null);
+  };
+  const others = nearby.members.length - 1;
+  const roomState = nearby.inRoom ? t("roomWith", { n: others }) : t(nearby.status === "off" ? "off" : "on");
+  const then = (act: () => void) => () => (setOpen(null), act());
+  const tools: Tool[] = [
+    { icon: "camera", label: t("flip"), state: t(facing === "user" ? "cameraFront" : "cameraBack"), onPress: then(() => setFacing((f) => (f === "user" ? "environment" : "user"))) },
+    { icon: "duo", label: "Facecam", state: t("duoState"), on: duo !== "off", onPress: then(toggleDuo) },
+    { icon: "nearby", label: t("room"), state: roomState, on: nearby.status !== "off", onPress: () => setOpen("room") },
+    { icon: "auto", label: t("chipInterpreter"), state: t(settings.interpreter ? "on" : "off"), on: settings.interpreter, onPress: then(() => update({ interpreter: !settings.interpreter })) },
+    { icon: "settings", label: t("settingsTitle"), onPress: () => setOpen("settings") },
+  ];
+  // Đang bật thứ gì chạy ngầm thì nhắc bằng một dòng nhỏ ở trên cùng
+  const request = !asking && nearby.requests[0]; // đang viết dở thì không chen vào tấm phụ đề
+  const running = request ? t("roomAsks", { name: request.name }) : [settings.interpreter && t("interpreterOn"), nearby.inRoom && t("roomWith", { n: others })].filter(Boolean).join(" · ");
 
   // Phím tắt trên máy tính; đang gõ chữ hoặc đang mở hộp thoại thì nhường phím cho chỗ đó.
   const press = useRef((_: KeyboardEvent) => {});
   press.current = (e) => {
     if (e.repeat && e.key !== "Backspace") return;
     if ((e.target as Element).closest("input, textarea, button, select, dialog") || document.querySelector("dialog[open]")) return;
-    if (e.key === "Enter" && main.strong) main.onPress();
+    if (e.key === "Enter" && main?.strong) main.onPress();
     else if (e.key === "Backspace" && composing) setText(dropLastChar);
     else if (e.key === "Escape" && busy) ai.cancel();
     else return;
@@ -283,37 +312,19 @@ export function TalkScreen() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const petSize = Math.round(Math.min(room.width * 0.56, room.height * 0.86, 320));
+  const signing = !wide && composing && (motion.status === "recording" || !!pred); // trên điện thoại thì né ra cho khỏi che tay
+  const petSize = Math.round(Math.min(room.width * 0.48, room.height * 0.8, 320) * (signing ? 0.6 : 1));
   return (
     <div className={drawn ? "talk" : "talk plain"}>
       <main className="stage" ref={stage} style={{ "--pet": `${petSize}px` } as CSSProperties}>
         <video ref={camera.videoRef} className={facing === "user" ? "feed mirror" : "feed"} playsInline muted autoPlay hidden={blocked || theirTurn} />
         <Scene stage={stage} video={camera.video} mood={mood} mirror={facing === "user"} petSize={petSize} drawHand={camera.drawHand} onDrawn={setDrawn} />
 
-        <div className="top">
-          <button id="g-menu" data-glass="soft" className="round big" aria-label={t("menu")} onClick={() => setOpen("menu")}>
-            <Icon name="menu" />
+        {running && (
+          <button className={request ? "running urgent" : "running"} onClick={() => setOpen(request || nearby.inRoom ? "room" : "menu")}>
+            {running}
           </button>
-          <div id="g-mode" data-glass="soft" className="modes" role="radiogroup" aria-label={t("mode")}>
-            {MODES.map(([value, label]) => (
-              <button key={value} role="radio" aria-checked={mode === value} onClick={() => changeMode(value)}>
-                {t(label)}
-              </button>
-            ))}
-          </div>
-          <button id="g-flip" data-glass="soft" className="round big" aria-label={t("flip")} onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}>
-            <Icon name="camera" />
-          </button>
-        </div>
-        <div className="side-tools">
-          <button id="g-duo" data-glass={duo === "off" ? "soft" : "main"} className="round big" aria-label={t("duo")} title={t("duo")} aria-pressed={duo !== "off"} onClick={() => (setDuo(duo === "off" ? "both" : "off"), setTurn("me"), setDuoNote(null))}>
-            <Icon name="duo" />
-          </button>
-          <button id="g-room" data-glass={nearby.inRoom ? "main" : "soft"} className="round big" aria-label={t("room")} title={t("room")} onClick={() => setOpen("room")}>
-            <Icon name="nearby" />
-            {nearby.requests.length > 0 && <b className="badge">{nearby.requests.length}</b>}
-          </button>
-        </div>
+        )}
         {duo !== "off" && (
           <PartnerCam
             facing={facing === "user" ? "environment" : "user"}
@@ -325,19 +336,19 @@ export function TalkScreen() {
             onStatus={watchPartner}
             onSentence={() => duo === "turns" && setTurn("me")}
             onTap={() => setTurn(theirTurn ? "me" : "partner")}
+            onClose={toggleDuo}
           />
         )}
-        {nearby.incoming && (
-          <button className="incoming" aria-live="polite" onClick={() => (nearby.dismiss(), !wide && setOpen("partner"))}>
-            <small>{nearby.incoming.from}</small>
-            {nearby.incoming.text}
-          </button>
-        )}
-
         <div className="bottom">
           <button id="pet" className="pet" aria-label={t(chatting ? "closeChat" : "askMascot")} onClick={toggleChat}>
             {!drawn && <img src="./mascot.png" alt="" />}
           </button>
+          {nearby.incoming && (
+            <button className="incoming" aria-live="polite" onClick={() => (nearby.dismiss(), !wide && setOpen("partner"))}>
+              <small>{nearby.incoming.from}</small>
+              {nearby.incoming.text}
+            </button>
+          )}
           <div id="g-caption" data-glass="card" className="caption" ref={caption}>
             <p className={quiet ? "line quiet" : "line"} style={{ fontSize }} aria-live="polite">
               {line}
@@ -392,27 +403,42 @@ export function TalkScreen() {
             </form>
           ) : (
             <div className="row">
-              {busy && phase.kind !== "loading" ? (
-                <button id="g-left" data-glass="soft" className="round big" aria-label={t("cancel")} onClick={ai.cancel}>
+              {(busy && phase.kind !== "loading") || asking ? (
+                <button id="g-left" data-glass="soft" className="round big" aria-label={t(asking ? "roomNo" : "cancel")} onClick={() => (asking ? nearby.answer(asking.id, false) : ai.cancel())}>
                   <Icon name="close" />
                 </button>
               ) : (
-                !wide && (
-                  <button id="g-left" data-glass="soft" className="round big" aria-label={t(nearby.inRoom ? "conversation" : "partnerReply")} onClick={() => setOpen("partner")}>
-                    <Icon name="chat" />
+                phase.kind !== "loading" && (
+                  <button id="g-left" data-glass="soft" className="round big" aria-label={t("menu")} onClick={() => setOpen("menu")}>
+                    <Icon name="menu" />
                   </button>
                 )
               )}
-              <button id="g-main" data-glass={main.strong || main.on ? "main" : "soft"} className={main.strong || main.on ? "pill strong" : "pill"} onClick={main.onPress} {...(main.on !== undefined && { role: "switch", "aria-checked": main.on })}>
-                {main.icon && <Icon name={main.icon} />}
-                {main.label}
-              </button>
+              {main ? (
+                <button id="g-main" data-glass={main.strong ? "main" : "soft"} className={main.strong ? "pill strong" : "pill"} onClick={main.onPress}>
+                  {main.icon && <Icon name={main.icon} />}
+                  {main.label}
+                </button>
+              ) : (
+                <div id="g-main" data-glass="soft" className="modes" role="radiogroup" aria-label={t("mode")}>
+                  {MODES.map(([value, label]) => (
+                    <button key={value} role="radio" aria-checked={mode === value} onClick={() => changeMode(value)}>
+                      {t(label)}
+                    </button>
+                  ))}
+                </div>
+              )}
               {phase.kind === "suggestion" && (
                 <button id="g-right" data-glass="soft" className="round big" aria-label={t("retry")} onClick={ai.retry}>
                   <Icon name="retry" />
                 </button>
               )}
-              {composing && draft && <EraseButton onErase={() => setText(dropLastChar)} onClear={() => (setText(""), setGuess(null))} />}
+              {erasing && <EraseButton onErase={() => setText(dropLastChar)} onClear={() => (setText(""), setGuess(null))} />}
+              {!erasing && !asking && !busy && !wide && (
+                <button id="g-right" data-glass="soft" className="round big" aria-label={t(nearby.inRoom ? "conversation" : "partnerReply")} onClick={() => setOpen("partner")}>
+                  <Icon name="chat" />
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -428,7 +454,8 @@ export function TalkScreen() {
           <PartnerSheet onClose={() => setOpen(null)} />
         ))}
       {open === "room" && <Workspace onClose={() => setOpen(null)} />}
-      {open === "menu" && <Menu onClose={() => setOpen(null)} />}
+      {open === "menu" && <Tools tools={tools} onClose={() => setOpen(null)} />}
+      {open === "settings" && <Menu onClose={() => setOpen(null)} />}
       <Consent phase={phase} onToggle={ai.toggle} onNever={ai.neverUse} onConfirm={ai.confirm} onClose={ai.cancel} />
     </div>
   );

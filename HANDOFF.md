@@ -81,6 +81,7 @@ Thư mục `mascot/` dựng video nhân vật vải ký một từ, lấy chuy�
 ## Đã quyết, đừng làm lại
 - Không chạy LLM trên điện thoại cho lúc mất mạng: đã xem xét và bỏ. Mất mạng thì app vẫn nhận chữ, chỉ báo không kết nối được AI.
 - Linh vật là **nhân vật vải** (đầu vàng, mũ len, áo thun; chủ dự án không thích áo len) dựng trong `mascot/`; chủ dự án đã chọn thay cho Axolotl ngày 30/12/2026, đừng đổi lại.
+- Màn chính giữ gọn: phía trên để trống cho camera, hàng dưới tối đa 3 thứ, mọi thứ khác vào Menu (`screens/Tools.tsx`). Thông báo hiện trên tấm phụ đề hoặc cạnh linh vật, không thêm nút nổi. Chủ dự án đã chê bản nhiều nút là loạn.
 - Ngoài linh vật ra không tự vẽ hình; không dùng nền vàng, nền loang màu. Giữ phông Plus Jakarta Sans, kính khúc xạ kiểu Liquid Glass, giao diện chạy theo nhịp màn hình cao nhất.
 - Trả lời chủ dự án bằng tiếng Việt, dễ hiểu, không nặng thuật ngữ.
 

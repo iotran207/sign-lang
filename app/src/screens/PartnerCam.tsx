@@ -9,6 +9,7 @@ import { t } from "../lib/i18n";
 import { suggest } from "../lib/motion";
 import { findLanguage } from "../lib/translate";
 import { useModel } from "../state/models";
+import { Icon } from "../ui/Icon";
 import { useMotionModel } from "../state/motions";
 import { useSettings } from "../state/settings";
 import { useHandCamera, type CameraStatus, type Facing, type FrameInfo } from "../vision/useHandCamera";
@@ -27,9 +28,10 @@ type Props = {
   onStatus: (status: CameraStatus, muted: boolean) => void;
   onSentence: () => void; // họ vừa nói xong một câu
   onTap: () => void;
+  onClose: () => void;
 };
 
-export function PartnerCam({ facing, motionMode, enabled, turns, paused, other, onStatus, onSentence, onTap }: Props) {
+export function PartnerCam({ facing, motionMode, enabled, turns, paused, other, onStatus, onSentence, onTap, onClose }: Props) {
   const { classifier } = useModel();
   const { settings, apiKey } = useSettings();
   const motionModel = useMotionModel(motionMode);
@@ -105,12 +107,15 @@ export function PartnerCam({ facing, motionMode, enabled, turns, paused, other, 
       ? t("smoothing")
       : text + ghost || (sentence ?? t(camera.status === "ask" ? "cameraAsk" : camera.status !== "on" ? "loading" : motionMode && motion.missed ? "duoMissed" : "duoWatching"));
   return (
-    <button className={turns && enabled ? "duo wide" : "duo"} aria-label={t(turns ? (enabled ? "duoMyTurn" : "duoTapTheirs") : "duo")} onClick={onTap} disabled={!turns}>
+    <div className={turns && enabled ? "duo wide" : "duo"}>
       <video ref={camera.videoRef} className={facing === "user" ? "mirror" : ""} playsInline muted autoPlay hidden={!enabled} />
-      <span className="duo-name">{t("partner")}</span>
-      <span className="duo-line" aria-live="polite">
-        {line}
-      </span>
-    </button>
+      <button className="duo-line" onClick={onTap} disabled={!turns}>
+        <small>{t("partner")}</small>
+        <span aria-live="polite">{line}</span>
+      </button>
+      <button className="duo-close" aria-label={t("duoOff")} onClick={onClose}>
+        <Icon name="close" size={20} />
+      </button>
+    </div>
   );
 }
