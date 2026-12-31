@@ -2,13 +2,14 @@
 // Công thức bẻ cong ở viền và tách màu của kính lấy từ Liquid Glass UI (https://github.com/bilalgursen/liquid-glass),
 // MIT License, Copyright (c) 2026 Bilal Abdullah Gürşen.
 
-// Linh vật vải: đầu, cánh tay, cẳng tay xoay theo khớp, chỗ nối pha dần nhờ trọng số của từng đỉnh (joint).
+// Linh vật vải: mỗi đỉnh bám tối đa bốn xương (thứ tự xương: mascot/export_app.py), chỗ nối pha dần nhờ trọng số.
 export const VERT = `#version 300 es
-in vec3 position, normal, color, joint, cloth; // joint: đầu, cánh tay, cẳng tay · cloth: loại vải, phần tay áo, khoảng cách tới cổ tay
-uniform mat4 model, camera, head, arm[4];      // arm: cánh tay trái màn hình, phải, cẳng tay trái, phải
+in vec3 position, normal, color, cloth; // cloth: loại vải, phần tay áo, khoảng cách tới vai
+in vec4 bone, weight;
+uniform mat4 camera, bones[38];
 uniform vec3 center, eye;
 uniform vec2 pom;                              // quả bông trên mũ đung đưa trễ
-uniform float unit, curve;
+uniform float unit, curve, puff;
 out vec3 vRest, vWorld, vNormal, vColor, vCloth;
 flat out float vKind;
 void main() {
@@ -19,9 +20,9 @@ void main() {
   if (vCloth.x == 1.0 && p.y > 1.2) p.xz += pom;
   p.y -= curve * (p.x - center.x) * (p.x - center.x); // uốn mắt thành "^" khi cười
   vKind = vCloth.x;
-  int side = p.x < 0.0 ? 0 : 1;
-  mat4 m = model * (1.0 - joint.x - joint.y - joint.z) + head * joint.x + arm[side] * joint.y + arm[side + 2] * joint.z;
-  vec4 w = m * vec4(p, 1.0);
+  ivec4 b = ivec4(bone + 0.5);
+  mat4 m = bones[b.x] * weight.x + bones[b.y] * weight.y + bones[b.z] * weight.z + bones[b.w] * weight.w;
+  vec4 w = m * vec4(p + normal * puff, 1.0);
   vWorld = w.xyz;
   vNormal = mat3(m) * normal;
   gl_Position = camera * w;
@@ -53,6 +54,7 @@ float palm(vec2 p) {              // bàn tay xoè thêu trên ngực
 float on(float d) { return 1.0 - smoothstep(-0.005, 0.005, d); }
 
 void main() {
+  if (material > 3.5) { color = vec4(0.30, 0.17, 0.05, 1.0); return; } // viền bàn tay
   if (material > 2.5) {           // bóng mềm dưới chân
     float d = length(vRest.xz / vec2(1.25, 0.8));
     color = vec4(0.0, 0.0, 0.0, fade * exp(-d * d * 3.0) * smoothstep(1.6, 1.0, d));

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { addMessage, listMessages, type Message } from "../db";
 import { t } from "../lib/i18n";
 import { Dialog } from "../ui/Dialog";
-import { FingerSpell } from "../ui/FingerSpell";
+import { SignPlayer } from "../ui/SignPlayer";
 import { Icon } from "../ui/Icon";
 import { useLive } from "../ui/hooks";
 import { useRoom } from "../state/room";
@@ -89,7 +89,7 @@ export function Conversation() {
 const Shown = ({ text }: { text: string }) => (
   <>
     <p className="shown">{text}</p>
-    <FingerSpell text={text} />
+    <SignPlayer text={text} />
   </>
 );
 

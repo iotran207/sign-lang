@@ -12,7 +12,7 @@ Nhánh `app-da-nen-tang` đang viết lại app cũ (Expo) thành một app web 
 
 ```bash
 cd app && npm install && npm run dev      # http://localhost:5173, cần webcam
-npm run typecheck && npm test             # 75 test
+npm run typecheck && npm test             # 78 test
 cd .. && pytest -q training/tests         # 13 test, cần numpy, pytest, scikit-learn
 ```
 
@@ -69,8 +69,11 @@ Chưa bắt đầu. Dự định Electron và electron-builder, trang phục v�
 - Thử trên điện thoại: `npm run phone` (scripts/phone.mjs) chạy bản build qua https trong mạng Wi-Fi và in mã QR.
 - Còn thiếu: chuyển ký hiệu và model đã dạy sang máy khác, hiện câu nói lên màn hình lớn.
 
-### 8. Linh vật ký lại câu ở "Họ trả lời"
-Thư mục `mascot/` dựng video nhân vật vải ký một từ, lấy chuyển động từ video từ điển QIPEDC (xem [mascot/README.md](mascot/README.md)). Linh vật đứng trên tấm phụ đề đã là nhân vật này nhưng mới biết chào, nghe, nghĩ, nói, vui; các ngón chưa cử động riêng nên chưa ký được. Dự định dựng sẵn video cho từng từ rồi phát nối nhau, từ nào thiếu thì đánh vần như hiện nay. Chưa người khiếm thính nào xem, và quyền dùng chuyển động lấy từ video chưa rõ.
+### 8. Linh vật ký lại câu ở "Họ trả lời" (31/12/2026)
+Đã có: `ui/SignPlayer.tsx` tách câu (`lib/gloss.ts`), linh vật ký trực tiếp bằng khớp ngón tay (`scene/mascot.js`, `scene/signer.js`), 63 từ trong `assets/signs.json`. Thêm từ: `python mascot/export_signs.py "từ=video.mp4" …` với đủ mọi từ muốn giữ; từ nào model nhận diện không đọc lại được trong 3 từ đầu thì tự bị loại. Còn thiếu:
+- **Người khiếm thính duyệt từng từ.** Hiện chỉ có model tự chấm.
+- Nhiều từ hơn: cần thêm video có quyền sử dụng. Dữ liệu Multi-VSL chỉ có khung xương 2D nên chưa dùng được cho ngón tay 3D.
+- Ngữ pháp ký hiệu: đang ký theo thứ tự tiếng Việt nói.
 
 ### 9. Nhỏ
 - Biểu tượng app (`app/assets/icon.png`) vẫn màu vàng cũ, Android còn biểu tượng mặc định của Capacitor.

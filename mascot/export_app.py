@@ -3,7 +3,7 @@
     python mascot/export_app.py
 
 Khác với video (mỗi khung hình nặn riêng), ở đây chỉ nặn một dáng: hai tay dang vừa phải, lòng bàn tay hướng ra trước.
-Mỗi đỉnh mang ba trọng số (đầu, cánh tay, cẳng tay) để engine.js xoay khớp.
+Mỗi đỉnh bám tối đa bốn xương: thân, đầu, cánh tay, cẳng tay, bàn tay và 15 đốt ngón mỗi bên (app/src/scene/mascot.js xoay xương).
 """
 import base64
 import json
@@ -64,18 +64,50 @@ def thin(mesh, faces, target):
     return {**{k: v[near] for k, v in mesh.items()}, "pos": pos}, tri
 
 
+# Thứ tự xương: 0 thân, 1 đầu; mỗi bên 18 xương (bên 0 = x < 0): cánh tay, cẳng tay, bàn tay, rồi 15 đốt ngón (cái → út)
+FINGERS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]]
+SIDE_BONES = 18
+
+
+def to_segment(p, a, b):
+    d = b - a
+    t = np.clip((p - a) @ d / (d @ d), 0, 1)
+    return np.linalg.norm(p - a - t[:, None] * d, axis=1)
+
+
 def weights(m):
-    """Trọng số khớp: đầu theo chiều cao, tay theo quãng đường tính từ vai."""
-    p, side = m["pos"], np.array([np.sin(SPREAD), -np.cos(SPREAD), 0])
-    local = np.stack([np.abs(p[:, 0]), p[:, 1], p[:, 2]], 1) - SHOULDER
-    along = local @ side
-    off = np.linalg.norm(local - along[:, None] * side, axis=1)
+    """Mỗi đỉnh: 4 xương và 4 trọng số. Đầu theo chiều cao, tay theo quãng đường từ vai, ngón theo đốt gần nhất."""
+    p, down = m["pos"], np.array([np.sin(SPREAD), -np.cos(SPREAD), 0])
+    mirror = p * np.where(p[:, :1] < 0, [[-1, 1, 1]], [[1, 1, 1]])
+    local = mirror - SHOULDER
+    along = local @ down
+    off = np.linalg.norm(local - along[:, None] * down, axis=1)
     thick = np.interp(along, [0, 0.45, UPPER + FORE], [0.36, 0.31, 0.24])  # bề dày tay áo; xa hơn là thân áo, phải đứng yên
-    arm = np.where(m["kind"] == 4, 1, 1 - smooth(thick, thick + 0.12, off))
+    is_hand = m["kind"] == 4
+    arm = np.where(is_hand, 1, 1 - smooth(thick, thick + 0.12, off))
     up = arm * smooth(-0.1, 0.42, along)
     fore = up * smooth(UPPER - 0.17, UPPER + 0.17, along)
+    hand = fore * smooth(UPPER + FORE - 0.09, UPPER + FORE + 0.05, along)
     head = smooth(0.0, 0.24, p[:, 1]) * (1 - np.clip(up * 4, 0, 1))
-    return np.stack([head, up - fore, fore], 1)
+    if "stick" in m:  # mặt bám hẳn vào đầu, túi bám hẳn vào thân
+        head = m["stick"]
+        up = fore = hand = np.zeros(len(p))
+    # Chia phần bàn tay cho lòng bàn tay và 15 đốt ngón: đốt nào gần da hơn thì nặng hơn, chỗ khớp tự pha
+    J = pose()["P"][0]
+    palm = np.min([to_segment(mirror, J[0], J[k]) - r for k, r in ((1, 0.072), (5, 0.075), (9, 0.075), (13, 0.075), (17, 0.075))], 0)
+    gap = [palm]
+    for f, radii in zip(FINGERS, sculpt.RF):
+        gap += [to_segment(mirror, J[f[k]], J[f[k + 1]]) - radii[k] for k in range(3)]
+    gap = np.stack(gap, 1)
+    part = np.exp(-(gap - gap.min(1, keepdims=True)) / 0.012)
+    part /= part.sum(1, keepdims=True)
+    table = np.concatenate([(1 - head - up)[:, None], head[:, None], np.stack([up - fore, fore - hand], 1), hand[:, None] * part], 1)
+    bones = np.arange(2 + SIDE_BONES)[None] + np.where((p[:, :1] >= 0) & (np.arange(2 + SIDE_BONES) >= 2), SIDE_BONES, 0)
+    top = np.argsort(-table, axis=1)[:, :4]
+    w = np.take_along_axis(table, top, 1)
+    w = np.round(w / w.sum(1, keepdims=True) * 255)
+    w[:, 0] += 255 - w.sum(1)
+    return np.take_along_axis(bones, top, 1).astype("u1"), w.astype("u1")
 
 
 def figure():
@@ -105,7 +137,7 @@ def figure():
     look = lambda field, x: map_coordinates(field, ((x - sculpt.LO) / h).T, order=1, mode="nearest")
     for solid, dye, kind, target in cloths:
         _, pos, nor, tri = sculpt.out(solid, sculpt.LO, h)
-        tri = tri[(look(union, pos)[tri] > -0.07).any(1)]  # bỏ phần nằm khuất hẳn bên trong
+        tri = tri[(look(union, pos)[tri] > (-0.025 if dye is sculpt.SKIN else -0.07)).any(1)]  # bỏ phần khuất bên trong; da dưới áo bỏ sớm hơn kẻo lòi ra khi giơ tay
         shade = 1.0
         for reach, w in ((0.06, 0.3), (0.16, 0.4), (0.34, 0.35)):
             shade = shade - w * np.clip(1 - look(union, pos + nor * reach) / reach, 0, 1)
@@ -131,7 +163,7 @@ def main():
     meshes = []
     for m, tri, target in [*figure(), (hands, tri.reshape(-1, 3), 2 * HAND_TRIANGLES)]:
         m, tri = thin(m, tri, target)
-        meshes.append(("plush", {**m, "joint": weights(m)}, tri))
+        meshes.append(("hand" if tri is not None and m["kind"][0] == 4 else "plush", m, tri))
     if not (ROOT / "build/motion.json").exists():
         (ROOT / "build/motion.json").write_bytes((ROOT / "sample_motion.json").read_bytes())
     subprocess.run(["node", str(ROOT / "render.mjs"), "parts"], env={**os.environ, "PAGE": "scene.html"}, check=True)
@@ -139,21 +171,23 @@ def main():
         pos, tri = np.array(q["pos"], "f4").reshape(-1, 3), np.array(q["idx"]).reshape(-1, 3)
         n = len(pos)
         m = {"pos": pos, "nor": np.array(q["nor"], "f4").reshape(-1, 3), "col": np.tile(np.array(q["color"], "f4"), (n, 1)), "kind": np.full(n, 1.0 if q["part"] == "bag" else 0.0),
-             "aw": np.zeros(n), "dw": np.full(n, 9.0), "joint": np.tile([1.0 if q["part"] == "face" else 0.0, 0, 0], (n, 1))}
+             "aw": np.zeros(n), "dw": np.full(n, 9.0)}
         keep = {"face": 1200, "bag": max(160, len(tri) // 3)}.get(q["part"], 500)
         if len(tri) > keep:
             m, tri = thin(m, tri, keep)
+        if q["part"] in ("face", "bag"):
+            m["stick"] = np.full(len(m["pos"]), float(q["part"] == "face"))
         meshes.append((q["part"] if q["part"] in ("eye", "mouth") else "plush", m, tri))
 
-    order = ["plush", "eye", "mouth"]
+    order = ["hand", "plush", "eye", "mouth"]  # bàn tay đứng riêng để vẽ thêm viền cho dễ đọc ngón
     meshes.sort(key=lambda x: order.index(x[0]))
     parts, first, base, index = [], 0, 0, []
     for name, m, tri in meshes:
         center = ((m["pos"].min(0) + m["pos"].max(0)) / 2 * SCALE + [0, LIFT, 0]).round(3).tolist()
-        if parts and name == "plush":
+        if parts and name == "plush" and parts[-1][0] == "plush":
             parts[-1][2] += tri.size
         else:
-            parts.append([name, first, tri.size, *(center if name != "plush" else [0, 0, 0])])
+            parts.append([name, first, tri.size, *(center if name in ("eye", "mouth") else [0, 0, 0])])
         index.append(tri + base)
         first += tri.size
         base += len(m["pos"])
@@ -161,11 +195,15 @@ def main():
     assert base < 65536, base
     b64 = lambda a: base64.b64encode(a.tobytes()).decode()
     byte = lambda a: np.clip(np.round(a * 255), 0, 255).astype("u1")
+    skins = [weights(m) if name in ("hand", "plush") else (np.zeros((len(m["pos"]), 4), "u1"), np.tile(np.array([255, 0, 0, 0], "u1"), (len(m["pos"]), 1))) for name, m, _ in meshes]
+    rest = pose()
+    points = np.round((np.concatenate([[rest["S"][0], rest["E"][0]], rest["P"][0]]) * SCALE + [0, LIFT, 0]), 4).tolist()
     data = {
         "position": np.round((join("pos") * SCALE + [0, LIFT, 0]) / UNIT).astype("<i2"),
         "normal": np.round(join("nor") * 127).astype("i1"),
         "color": byte(np.sqrt(join("col"))),
-        "joint": byte(join("joint")),
+        "bone": np.concatenate([b for b, _ in skins]),
+        "weight": np.concatenate([w for _, w in skins]),
         "cloth": np.stack([join("kind").astype("u1") * 40, byte(join("aw")), byte(join("dw") / 2)], 1).astype("u1"),
         "index": np.concatenate(index).astype("<u2"),
     }
@@ -174,7 +212,8 @@ def main():
         "export const MASCOT_MODEL = {",
         f"  scale: {UNIT}, // số nguyên 16 bit → đơn vị của mô hình",
         f"  rest: {{ scale: {SCALE}, lift: {LIFT}, spread: {SPREAD:.4f} }}, // dáng lúc nặn",
-        f"  shoulder: {(SHOULDER * SCALE + [0, LIFT, 0]).round(3).tolist()}, upper: {round(UPPER * SCALE, 3)}, // khớp vai bên x > 0, độ dài tới khuỷu",
+        f"  // Khớp lúc nặn, bên x > 0: vai, khuỷu, rồi 21 điểm bàn tay như MediaPipe",
+        f"  points: {json.dumps(points)} as number[][],",
         "  // [phần, chỉ số đầu, số chỉ số, tâm x, y, z]",
         f"  parts: {json.dumps(parts)} as [string, number, number, number, number, number][],",
         *(f'  {k}: "{b64(v)}",' for k, v in data.items()),

@@ -35,6 +35,10 @@ python mascot/export_app.py          # ghi app/src/scene/mascotModel.ts
 
 Cử động theo trạng thái (chào, nghe, nghĩ, nói, vui) nằm ở `POSES` trong `app/src/scene/engine.js`; vải và hoạ tiết ở `app/src/scene/shaders.ts`.
 
+## Từ linh vật ký được trong app
+
+`python mascot/export_signs.py "chào=chao.mp4" "xin lỗi=xin-loi.mp4" …` ghi `app/src/assets/signs.json`. Mỗi lần chạy ghi lại cả tệp, nên phải đưa đủ các từ. Khớp ngón tay nằm trong mô hình do `export_app.py` xuất.
+
 ## Sửa ở đâu
 
 - Màu, quần áo, mũ, dáng người: `sculpt.py`

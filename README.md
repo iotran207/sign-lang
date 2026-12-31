@@ -36,7 +36,7 @@ Camera → Pose + Hand Landmarker → giơ tay … hạ tay = 1 đoạn → 1.44
 | Màn | Trạng thái | Chức năng |
 | --- | --- | --- |
 | **Màn chính "Phụ đề"** | Có | Camera phủ kín, câu nói hiện to trên tấm kính. Đánh vần vài từ khoá rồi bấm **Nói giúp mình** hoặc vỗ tay 2 lần, AI viết thành câu, bấm **Đọc to**. Phím tắt: Enter, Backspace, Esc. |
-| **Cuộc nói chuyện** | Có | Máy tính: cột bên phải. Điện thoại: nút "Họ trả lời". Người đối diện gõ, app hiện chữ lớn và đánh vần bằng ảnh tay (E, J, K, M, Z chưa có ảnh nên chỉ hiện chữ). |
+| **Cuộc nói chuyện** | Có | Máy tính: cột bên phải. Điện thoại: nút "Họ trả lời". Người đối diện gõ, app hiện chữ lớn và **linh vật ký lại** từng từ (63 từ, bản thử nghiệm). Từ chưa có thì đánh vần bằng ảnh tay (E, J, K, M, Z chưa có ảnh nên chỉ hiện chữ). |
 | **Facecam** | Có, chưa thử điện thoại thật | Mở hai camera cùng lúc, dịch ký hiệu của cả hai bên. Máy không mở được hai camera thì hai bên đổi lượt. |
 | **Workspace** | Có, chưa thử nhiều máy thật | Các máy chung Wi-Fi tự tìm thấy nhau để trò chuyện; khác mạng thì gõ mã phòng. Máy lạ phải được chủ phòng đồng ý. |
 | **Nhắn cho linh vật** | Có | Chạm linh vật để đổi cài đặt bằng lời. |
@@ -85,6 +85,7 @@ cd app && npm run typecheck && npm test
 
 ## Nguồn và giấy phép
 
+- Chuyển động linh vật ký (`app/src/assets/signs.json`): trích từ video từ điển QIPEDC (Bộ GD&ĐT) lấy qua [ThankTran/SignMate](https://github.com/ThankTran/SignMate). ⚠️ **Chưa rõ quyền sử dụng**, cần xin phép trước khi phát hành rộng.
 - Linh vật vải: do dự án tự làm, nặn bằng `mascot/export_app.py` (xem [mascot/README.md](mascot/README.md)).
 - Mặt kính: công thức từ [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT, ghi trong `app/src/scene/shaders.ts`).
 - Ảnh: biển [Pexels 18557256](https://www.pexels.com/photo/18557256/), bàn tay cùng bộ với [Pexels 9017429](https://www.pexels.com/photo/9017429/) (giấy phép Pexels).
