@@ -61,6 +61,8 @@ cp .env.example .env.local   # không bắt buộc; key cũng điền được t
 npm run dev                  # http://localhost:5173
 ```
 
+**Bản web:** https://iotran207.github.io/sign-lang/ (tự đăng bằng `.github/workflows/pages.yml` mỗi khi sửa `app/`, không kèm khoá: tự dán trong Menu → Cài đặt).
+
 **Trên điện thoại:** bấm đúp `start-dien-thoai.cmd` (hoặc `cd app && npm run phone`), rồi quét mã QR bằng camera điện thoại chung Wi-Fi. Trình duyệt cảnh báo một lần vì chứng chỉ tự tạo. Bản này không kèm key. App không còn dùng Expo nên không mở được bằng Expo Go.
 
 Lần chạy đầu cần mạng để tải bộ nhận diện bàn tay (7,8 MB) và khung xương (5,8 MB) vào `app/public/vision/`; sau đó phần nhận tay không cần mạng.
