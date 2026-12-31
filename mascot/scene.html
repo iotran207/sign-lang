@@ -15,24 +15,16 @@ const root=new THREE.Group();sc.add(root);const face0=new THREE.Group(),bag0=new
  s.fragmentShader=`uniform mat3 normalMatrix;varying float vK,vA,vD;varying vec3 vO,vN0;
  float hh(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
  float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}
- // Áo len dệt hoạ tiết thổ cẩm: ô lưới là từng mũi đan
- vec2 knit(vec3 p){return vA<.5?vec2(atan(p.x,p.z)/6.2831853*240.,(.1-p.y)/.0225):vec2(atan(p.x,p.z)/6.2831853*240.,vD/.0225);}
- vec3 motif(vec3 base){vec2 q=floor(knit(vO));vec3 R=vec3(.50,.082,.035),M=vec3(.76,.40,.085),T=vec3(.12,.30,.25);float r=q.y,c=mod(q.x,12.),d=abs(c-6.);
-  if(vA>=.5){if(r<9.||r>21.)return base;if(r==9.||r==21.)return M;if(r==11.||r==19.)return mod(q.y,2.)>0.?R:M;if(r>=13.&&r<=17.)return r==15.?T:R*.0+base*.0+((r==13.||r==17.)?M:R);return base;}
-  float y=r-4.; // yếm cổ
-  if(y==0.||y==16.)return M; if(y==2.||y==14.)return mod(c,2.)<1.?R:base;
-  if(y>=3.&&y<=13.){float e=d+abs(y-8.);if(e<=1.)return M;if(e==2.||e==3.)return R;if(e==5.)return M;if(e>=8.&&e<=9.)return T;}
-  if(y>=18.&&y<=21.){float t=abs(mod(c,6.)-3.);if(t<=21.-y)return R;}
-  float h=r-34.; // gấu áo
-  if(h==0.||h==6.)return M;if(h>=1.&&h<=5.){float t=abs(mod(c,6.)-3.)+abs(h-3.);if(t<=1.)return M;if(t==3.)return R;}
-  return base;}
+ // Bàn tay thêu trước ngực áo thun
+ float seg(vec2 p,vec2 a,vec2 b,float r){vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.))-r;}
+ float palm(vec2 p){float d=length(p*vec2(1.,.92))-.062;d=min(d,seg(p,vec2(-.045,.03),vec2(-.075,.125),.0165));d=min(d,seg(p,vec2(-.016,.04),vec2(-.024,.155),.0175));d=min(d,seg(p,vec2(.016,.04),vec2(.028,.15),.0175));d=min(d,seg(p,vec2(.045,.03),vec2(.078,.112),.0165));return min(d,seg(p,vec2(-.045,-.02),vec2(-.118,.03),.018));}
  float weave(vec3 p,float k){float a=atan(p.x,p.z);
-  if(k>4.5){vec2 g=knit(p),f=fract(g);float v=fract(g.y+abs(f.x-.5)*1.1);return .75*smoothstep(0.,.35,v)*smoothstep(1.,.65,v)*(1.-.55*smoothstep(.32,.5,abs(f.x-.5)))+.2*vn(p*70.);}
+  if(k>4.5)return .5+.1*vn(p*70.)+.12*vn(p*6.); // vải thun
   if(k>2.5&&k<3.5)return .55*(.5+.5*sin(p.x*95.+3.*vn(p*3.)))+.25*vn(p*60.);           // nhung tăm
   if(k>1.5&&k<2.5)return .7*pow(.5+.5*sin(a*86.),.7)+.3*vn(p*50.);                       // bo gân
   if(k>.5&&k<1.5)return .6*vn(p*34.)+.5*vn(p*78.);                                         // nỉ
   return .5*vn(p*30.)+.45*vn(p*70.)+.2*vn(p*8.);}\n`+s.fragmentShader
-  .replace("#include <color_fragment>","#include <color_fragment>\nfloat kk=floor(vK+.5),w0=weave(vO,kk);if(kk>4.5){float l0=dot(diffuseColor.rgb,vec3(1.))/max(dot(vec3(.0318,.0564,.139),vec3(1.)),.01);vec3 m0=motif(vec3(-1.));if(m0.x>=0.)diffuseColor.rgb=m0*clamp(l0,.25,1.05);float sm=abs(vA-.5);diffuseColor.rgb*=1.-.45*(1.-smoothstep(.0,.09,sm))*step(vD,1.6);}diffuseColor.rgb*=.86+.26*w0;diffuseColor.rgb*=.95+.1*vn(vO*2.3);")
+  .replace("#include <color_fragment>","#include <color_fragment>\nfloat kk=floor(vK+.5),w0=weave(vO,kk);if(kk>4.5&&vO.z>0.&&vA<.5){float e0=palm((vO.xy-vec2(.3,-.27))*.8);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.74,.58)*clamp(diffuseColor.g/.31,.3,1.05),1.-smoothstep(-.004,.004,e0));}diffuseColor.rgb*=.86+.26*w0;diffuseColor.rgb*=.95+.1*vn(vO*2.3);")
   .replace("#include <normal_fragment_maps>","{float e=.004;vec3 g=vec3(weave(vO+vec3(e,0,0),kk),weave(vO+vec3(0,e,0),kk),weave(vO+vec3(0,0,e),kk))-w0;vec3 n0=normalize(vN0);g/=e;g-=n0*dot(g,n0);normal=normalize(normalMatrix*normalize(n0-g*(kk>1.5&&kk<3.5?.010:.0075)));}")};return m};
 const skin=fabric({vertexColors:true});
 const bodyM=new THREE.Mesh(new THREE.BufferGeometry(),skin);bodyM.castShadow=bodyM.receiveShadow=true;root.add(bodyM);
@@ -72,13 +64,16 @@ function deform(g,m){const P=g.attributes.position,Q=g.attributes.normal,A=g.att
     const hd=ss(.0,.24,y)*(1-ss(.2,.6,arm));if(hd>0)ap(TH,hd);const s0=ss(-1.2,-.1,y),s=s0+(1-s0)*arm;ap(TB,s);const g0=ss(-1.9,-1.05,y),gg=g0+(1-g0)*arm;p.x+=m.sx*gg;p.y-=Math.max(-.05,m.dip)*gg;P.setXYZ(i,p.x,p.y,p.z);n.normalize();Q.setXYZ(i,n.x,n.y,n.z)}
   const tr=new THREE.Matrix4().makeTranslation(m.sx,-Math.max(-.05,m.dip),0);face0.matrixAutoUpdate=false;face0.matrix.copy(tr).multiply(mk(HIP,m.rx,m.ry,m.rz)).multiply(mk(NECK,m.hx,m.hy,m.hz));
   const s=ss(-1.2,-.1,-.8);bag0.matrixAutoUpdate=false;bag0.matrix.copy(tr).multiply(mk(HIP,m.rx*s,m.ry*s,m.rz*s)).multiply(mk(V(.85,-.72,.27),0,0,m.bag))}
-window.shot=async i=>{const b=await(await fetch("/m/"+String(i).padStart(4,"0")+".bin")).arrayBuffer(),[nv,ni]=new Uint32Array(b,0,2),g=new THREE.BufferGeometry();["position","normal","color"].forEach((n,q)=>g.setAttribute(n,new THREE.BufferAttribute(new Float32Array(b,8+q*nv*12,nv*3),3)));g.setAttribute("aw",new THREE.BufferAttribute(new Float32Array(b,8+nv*40,nv),1));g.setAttribute("dw",new THREE.BufferAttribute(new Float32Array(b,8+nv*44,nv),1));g.setAttribute("kind",new THREE.BufferAttribute(new Float32Array(b,8+nv*36,nv),1));g.setIndex(new THREE.BufferAttribute(new Uint32Array(b,8+nv*48,ni),1));g.setAttribute("rest",new THREE.BufferAttribute(g.attributes.position.array.slice(),3));deform(g,MO[i]);bodyM.geometry.dispose();bodyM.geometry=g;
-  {const K0=g.attributes.kind.array,ix=g.index.array,v0=K0.findIndex(z=>z>3.5&&z<4.5),t0=ix.findIndex((z,q)=>q%3==0&&z>=v0),pa=g.attributes.position.array,na=g.attributes.normal.array,o=new Float32Array(pa.length-v0*3);for(let q=0;q<o.length;q++)o[q]=pa[v0*3+q]+na[v0*3+q]*.0085;const lg=new THREE.BufferGeometry();lg.setAttribute("position",new THREE.BufferAttribute(o,3));lg.setIndex(new THREE.BufferAttribute(ix.slice(t0).map(z=>z-v0),1));lineH.geometry.dispose();lineH.geometry=lg}
+const lips=add(new THREE.SphereGeometry(1,28,18),new THREE.MeshStandardMaterial({color:"#4a1c18",roughness:.9}),face0);lips.visible=false;const talkAt=async()=>{try{return await(await fetch("/talk.json")).json()}catch{return null}},TALK=await talkAt();
+let last=-1;
+window.shot=async(i,who)=>{if(i!==last){last=i;const b=await(await fetch("/m/"+String(i).padStart(4,"0")+".bin")).arrayBuffer(),[nv,ni]=new Uint32Array(b,0,2),g=new THREE.BufferGeometry();["position","normal","color"].forEach((n,q)=>g.setAttribute(n,new THREE.BufferAttribute(new Float32Array(b,8+q*nv*12,nv*3),3)));g.setAttribute("aw",new THREE.BufferAttribute(new Float32Array(b,8+nv*40,nv),1));g.setAttribute("dw",new THREE.BufferAttribute(new Float32Array(b,8+nv*44,nv),1));g.setAttribute("kind",new THREE.BufferAttribute(new Float32Array(b,8+nv*36,nv),1));g.setIndex(new THREE.BufferAttribute(new Uint32Array(b,8+nv*48,ni),1));g.setAttribute("rest",new THREE.BufferAttribute(g.attributes.position.array.slice(),3));deform(g,MO[i]);bodyM.geometry.dispose();bodyM.geometry=g;
+  {const K0=g.attributes.kind.array,ix=g.index.array,v0=K0.findIndex(z=>z>3.5&&z<4.5),t0=ix.findIndex((z,q)=>q%3==0&&z>=v0),pa=g.attributes.position.array,na=g.attributes.normal.array,o=new Float32Array(pa.length-v0*3);for(let q=0;q<o.length;q++)o[q]=pa[v0*3+q]+na[v0*3+q]*.0085;const lg=new THREE.BufferGeometry();lg.setAttribute("position",new THREE.BufferAttribute(o,3));lg.setIndex(new THREE.BufferAttribute(ix.slice(t0).map(z=>z-v0),1));lineH.geometry.dispose();lineH.geometry=lg}}
   const f=face(i),bl=Array.from({length:9},(_,z)=>40+z*83).map(q=>Math.max(0,1-Math.abs(i-q)/3)).reduce((x,y)=>Math.max(x,y)),pain=f.pain>.5;eyes.forEach(e=>{e.visible=!pain;e.scale.set(1+.12*bl,Math.max(.1,1-.9*bl-.55*f.pain),1)});ouch.forEach(e=>{e.visible=pain;e.scale.setScalar(.7+.6*(f.pain-.5))});
   const show=Math.max(f.sad,0);brows.forEach((o,q)=>{const s=q?1:-1,x=EX*s*.98,y=EY+.24+.03*f.raise;o.visible=show>.08;o.scale.setScalar(Math.min(1,show*1.3));o.position.set(x,y,Z(x,y)+.024);o.rotation.set(0,0,Math.PI/2-s*(.2+.35*f.sad))});
   mouth.geometry.dispose();const m=f.smile*.06;mouth.geometry=new THREE.TubeGeometry(new THREE.CatmullRomCurve3([-1,-.5,0,.5,1].map(u=>{const x=u*.075,y=.4+m*(u*u-.4);return V(x,y,Z(x,y)+.024)})),24,.017,12);
+  const tk=TALK&&who?TALK[who]:null,o=tk?tk.open[i]:0;{const y=.392+m*.15;lips.visible=o>.12;mouth.visible=!lips.visible;lips.scale.set(.05+.022*(1-o)+.012*f.smile,.012+.05*o,.02);lips.position.set(0,y,Z(0,y)+.014)}
   R.render(sc,cam);cx.drawImage(R.domElement,0,0);
-  const l=motion.label[i];if(l){cx.font="800 46px Inter, sans-serif";cx.textAlign="center";const t=l+(motion.q&&i>N-28?"?":""),w=cx.measureText(t).width;cx.fillStyle="#33261d";cx.beginPath();cx.roundRect(W/2-w/2-32,H-92,w+64,70,35);cx.fill();cx.fillStyle="#fff";cx.fillText(t,W/2,H-41)}return cv.toDataURL("image/jpeg",.93)};
+  const l=tk?tk.text[i]:motion.label[i];if(l){cx.font="800 44px Inter, sans-serif";cx.textAlign="center";const t=l+(motion.q&&i>N-28?"?":""),w=cx.measureText(t).width;cx.fillStyle="#33261d";cx.beginPath();cx.roundRect(W/2-w/2-32,H-92,w+64,70,35);cx.fill();cx.fillStyle="#fff";cx.fillText(t,W/2,H-41)}return cv.toDataURL("image/jpeg",.93)};
 const cv=document.createElement("canvas");cv.width=W;cv.height=H;const cx=cv.getContext("2d");
 // Mặt, mắt, miệng, túi cho bản chạy trực tiếp trong app (export_app.py)
 window.parts=()=>{const smile=u=>{const x=u*.075,y=.4+.055*(u*u-.4);return V(x,y,Z(x,y)+.024)};mouth.geometry=new THREE.TubeGeometry(new THREE.CatmullRomCurve3([-1,-.5,0,.5,1].map(smile)),16,.019,8);

@@ -46,25 +46,30 @@ def out(D,LO,h):
 ss=lambda a,b,q:(lambda t:t*t*(3-2*t))(np.clip((q-a)/(b-a),0,1))
 def glove(x,P):
     d=P[9]-P[0]; d=d/(np.linalg.norm(d)+1e-9); return ss(-.17,-.11,(x-P[0])@d)
+def box(a,b,m=.8): lo=np.maximum(((np.minimum(a,b)-m-LO)/H).astype(int),0); hi=((np.maximum(a,b)+m-LO)/H).astype(int)+1; return tuple(slice(l,u) for l,u in zip(lo,hi))
+SAGE,SAND=np.array((123,150,123)),np.array((205,186,152)); ring=lambda d,t,r:np.sqrt(d*d+t*t)-r
+TORSO=smax(SB-.05,Y-.07,.03); NECKLINE=ring(SB-.045,Y-.06,.034)
+STILL=[(np.minimum(SHORT,band(B,-1.47,.04,.034)),SAND,3),(np.minimum(SHOE,SOCK),WHITE,0),(SOLE,SOLEC,0),(STRAP,LEA,0),(np.minimum(BEANIE,BRIM),RUST,2),(POM,WHITE,1)]  # không đổi theo khung hình
+STILL_MIN=np.min([q[0] for q in STILL],0)
 def run(i):
-    j=J[i]; up=fo=None; arms=[]
+    j=J[i]; arm=np.full(B.shape,9.,np.float32); sleeve=arm.copy(); hem=arm.copy(); arms=[]
     for s in(0,1):
-        P=np.array(j['P'][s]); C=curve(j['S'][s],j['E'][s],P[0]); n=len(C); R=np.interp(np.linspace(0,1,n),[0,.45,1],[.33,.215,.145]); arms.append((P,C,R))
+        P=np.array(j['P'][s]); C=curve(j['S'][s],j['E'][s],P[0]); n=len(C); u=np.linspace(0,1,n); R=np.interp(u,[0,.45,1],[.25,.18,.145]); RS=np.interp(u,[0,.45],[.33,.275]); arms.append((P,C,R)); acc=np.r_[0,np.cumsum(np.linalg.norm(np.diff(C,axis=0),axis=1))]
         for k in range(n-2):
-            # chỉ tính trong hộp quanh đoạn tay cho nhanh
-            a,b=C[k],C[k+1]; lo=np.maximum(((np.minimum(a,b)-.8-LO)/H).astype(int),0); hi=((np.maximum(a,b)+.8-LO)/H).astype(int)+1; sl=tuple(slice(l,u) for l,u in zip(lo,hi)); d=cap(G[sl],a,b,R[k],R[k+1])
-            if up is None: up=np.full(B.shape,9.,np.float32); fo=np.full(B.shape,9.,np.float32)
-            T=up if k<n*.36 else fo; T[sl]=np.minimum(T[sl],d)
-    hood=smax(smax(SB-.05,Y-.1,.05),-.82-Y,.05); hood=smin(hood,up-.045,.34); hood=np.minimum(hood,smin(up,fo,.05)-.045); cuff=None
-    for P,C,R in arms:
-        a=C[-3]; d=C[-2]-C[-4]; d=d/np.linalg.norm(d); q=G-np.float32(a); h=q@np.float32(d); rad=np.sqrt(np.maximum((q*q).sum(-1)-h*h,0)); e=np.sqrt((rad-R[-3]-.035)**2+(h*.75)**2)-.062; cuff=e if cuff is None else np.minimum(cuff,e)
-    L=[(B,SKIN),(hood,HOOD),(cuff,TRIM),(WAIST,TRIM),(COLLAR,TRIM),(SHORT,NAVY),(HEM,NAVY),(SHOE,WHITE),(SOCK,WHITE),(SOLE,SOLEC),(STRAP,LEA),(BEANIE,RUST),(BRIM,RUST),(POM,WHITE)]; KIND=np.array([0,5,2,2,2,3,3,0,2,0,0,2,2,1.])
-    D=np.min([l[0] for l in L],0); v,x,nn,f=out(D,LO,H); F_=np.stack([map_coordinates(l[0],v.T,order=1) for l in L],1); wgt=np.exp(-(F_-F_.min(1,keepdims=True))/.004); wgt/=wgt.sum(1,keepdims=True); c=wgt@np.stack([lin(l[1]) for l in L]); kd=KIND[F_.argmin(1)]; da=map_coordinates(np.minimum(up,fo),v.T,order=1); db=map_coordinates(SB,v.T,order=1); aw=np.clip((db-da)/.12+.5,0,1); dw=np.full(len(x),9.)
-    for P,Cu,R in arms:
-        dd=np.linalg.norm(x[:,None]-Cu[None],axis=2); k=dd.argmin(1); sl=np.r_[np.cumsum(np.linalg.norm(np.diff(Cu,axis=0),axis=1)[::-1])[::-1],0]; tn=np.gradient(Cu,axis=0); tn/=np.linalg.norm(tn,axis=1,keepdims=True); al=sl[k]-((x-Cu[k])*tn[k]).sum(1); dw=np.where(dd.min(1)<.5,np.minimum(dw,al),dw)
-    ao=1.
-    for q,wq in((.06,.3),(.16,.4),(.34,.35)): ao=ao-wq*np.clip(1-map_coordinates(D,((x+nn*q-LO)/H).T,order=1,mode="nearest")/q,0,1)
-    c=c*np.clip(ao,.25,1)[:,None]**np.array([.9,1.05,1.15])
+            sl=box(C[k],C[k+1]); arm[sl]=np.minimum(arm[sl],cap(G[sl],C[k],C[k+1],R[k],R[k+1]))
+        m=max(2,int(np.searchsorted(acc,.42))); d=C[m]-C[m-1]; d=d/np.linalg.norm(d); sl=box(C[:m+1].min(0),C[:m+1].max(0),.7); g=G[sl]; t=(g-np.float32(C[m]))@np.float32(d); q=np.full(g.shape[:3],9.,np.float32)
+        for k in range(m+1): q=np.minimum(q,cap(g,C[k],C[k+1],RS[k],RS[k+1]))
+        near=np.linalg.norm(g-np.float32(C[m]),axis=-1)<.55; sleeve[sl]=np.minimum(sleeve[sl],smax(q,np.where(near,t,-9.),.03)); hem[sl]=np.minimum(hem[sl],np.where(near,ring(q+.004,t+.01,.022),9.))
+    shirt=np.minimum(np.minimum(smax(smin(TORSO,sleeve,.2),-.86-Y,.04),NECKLINE),hem)
+    solids=[(smin(B,arm,.14),SKIN,0),(shirt,SAGE,6),*STILL]; D=np.minimum(np.minimum(solids[0][0],shirt),STILL_MIN); at=lambda a,x:map_coordinates(a,((x-LO)/H).T,order=1,mode="nearest"); reach=np.minimum(arm,sleeve)
+    parts=[]
+    for a,dye,kd in solids:
+        v,x,nn,f=out(a,LO,H); f=f[(at(D,x)[f]>-.07).any(1)]; q,f=np.unique(f,return_inverse=True); x,nn,f=x[q],nn[q],f.reshape(-1,3).astype(np.uint32); ao=1.
+        for q,wq in((.06,.3),(.16,.4),(.34,.35)): ao=ao-wq*np.clip(1-at(D,x+nn*q)/q,0,1)
+        parts.append((x,nn,lin(dye)*np.clip(ao,.25,1)[:,None]**np.array([.9,1.05,1.15]),f,np.full(len(x),float(kd)),np.clip((at(SB,x)-at(reach,x))/.12+.5,0,1) if kd in(0,6) else np.zeros(len(x))))
+    o=0; I=[]
+    for q in parts: I.append(q[3]+o); o+=len(q[0])
+    x,nn,c,kd,aw=[np.concatenate([q[k] for q in parts]) for k in(0,1,2,4,5)]; f=np.concatenate(I); dw=np.full(len(x),9.)
     V=[x];N=[nn];Cc=[c];I=[f];Kd=[kd];Aw=[aw];Dw=[dw];o=len(x)
     for P,C,R in arms:
         g,lo,h=grid(P.min(0)-.17,P.max(0)+.17,.0125); 
@@ -81,7 +86,7 @@ def run(i):
         for d in fs: D=smin(D,d,.022)
         # khe giữa các ngón: chỗ hai ngón sát nhau lõm nhẹ xuống để đọc rõ từng ngón
         st=np.sort(np.stack(fs),0); cr=np.exp(-((st[1]-st[0])/.014)**2)*(st[0]<.045)*np.clip((palm+.005)/.025,0,1); D=D+.016*cr
-        v,x,nn,f=out(D,lo,h); c=np.tile(lin(PINK if P is arms[1][0] else (222,190,142)),(len(x),1))*(1-np.array([.5,.55,.6])*map_coordinates(cr,v.T,order=1)[:,None]); ao=1.
+        v,x,nn,f=out(D,lo,h); c=np.tile(lin((244,216,148) if P is arms[1][0] else SKIN),(len(x),1))*(1-np.array([.5,.55,.6])*map_coordinates(cr,v.T,order=1)[:,None]); ao=1.
         for q,wq in((.03,.4),(.075,.4)): ao=ao-wq*np.clip(1-map_coordinates(D,((x+nn*q-lo)/h).T,order=1,mode="nearest")/q,0,1)
         c=c*np.clip(ao,.3,1)[:,None]**np.array([.9,1.05,1.2]); Kd.append(np.full(len(x),4.));Aw.append(np.zeros(len(x)));Dw.append(np.full(len(x),9.)); V.append(x);N.append(nn);Cc.append(c);I.append(f+o);o+=len(x)
     V,N,Cc,I=np.concatenate(V),np.concatenate(N),np.concatenate(Cc),np.concatenate(I)

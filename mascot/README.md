@@ -20,6 +20,10 @@ python mascot/build.py               # cả video, vài phút
 
 Câu khác: `python -X utf8 mascot/extract_motion.py "từ 1=video1.mp4" "từ 2=video2.mp4"` rồi chạy lại `build.py`.
 
+## Cho linh vật vừa nói vừa ký
+
+Sau khi `build.py` chạy xong: `python mascot/talk.py nam=giong.mp3:cau.json`, rồi `PAGE=scene.html node mascot/render.mjs 0/1 nam` → `build/f_nam/*.jpg` và `build/nam.wav`, ghép bằng ffmpeg ở 30 hình/giây. Cách ghi `cau.json` nằm ở đầu `talk.py`.
+
 ## Linh vật trong app
 
 Linh vật đứng trên tấm phụ đề là cùng nhân vật này, nặn một lần rồi gắn khớp để vẽ trực tiếp. Sửa hình dáng xong thì xuất lại:

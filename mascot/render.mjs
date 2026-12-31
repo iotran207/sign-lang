@@ -1,4 +1,4 @@
-// Mở trang three.js bằng Chromium: "joints" = gắn chuyển động vào linh vật, "k/n" = dựng một phần số khung hình.
+// Mở trang three.js bằng Chromium: "joints" = gắn chuyển động vào linh vật, "k/n" = dựng một phần số khung hình, thêm "tên1,tên2" = dựng bản có miệng nói theo từng giọng (talk.py).
 import { createServer } from "node:http"; import { readFileSync, writeFileSync, mkdirSync } from "node:fs"; import { createRequire } from "node:module";
 import { dirname, join } from "node:path"; import { fileURLToPath } from "node:url";
 const { chromium }=createRequire(import.meta.url)("playwright"); const HERE=dirname(fileURLToPath(import.meta.url)),D=join(HERE,"build")+"/";
@@ -8,4 +8,5 @@ await p.goto("http://localhost:"+srv.address().port); await p.waitForFunction("w
 if(process.argv[2]=="joints"){const o=await p.evaluate(()=>{window.dry=true;const o=[];for(let i=0;i<N;i++){pose(i);o.push(JSON.parse(JSON.stringify(J)))}return o});writeFileSync(D+"joints.json",JSON.stringify(o));await b.close();process.exit()}
 if(process.argv[2]=="parts"){writeFileSync(D+"parts.json",JSON.stringify(await p.evaluate(()=>parts())));await b.close();process.exit()}
 const a=process.argv[2]; let L; if(a=="test") L=process.argv[3].split(",").map(Number).map(x=>Math.min(N-1,x)); else {const[k,n]=a.split("/").map(Number);L=[...Array(N).keys()].filter(i=>i%n==k)}
+const who=process.argv[a=="test"?4:3]?.split(",");if(who){for(const w of who)mkdirSync(D+"f_"+w,{recursive:true});for(const i of L)for(const w of who)writeFileSync(D+"f_"+w+"/"+String(i).padStart(4,"0")+".jpg",Buffer.from((await p.evaluate(([i,w])=>shot(i,w),[i,w])).split(",")[1],"base64"));await b.close();process.exit()}
 const t=Date.now(); for(const i of L) writeFileSync(D+"f/"+String(i).padStart(4,"0")+".jpg",Buffer.from((await p.evaluate(i=>shot(i),i)).split(",")[1],"base64")); console.log(N,L.length,"khung",Date.now()-t,"ms"); await b.close(); srv.close();

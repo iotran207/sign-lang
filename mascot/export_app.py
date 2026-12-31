@@ -126,7 +126,7 @@ def main():
     reach = (np.abs(whole["pos"]) * [1, 0, 0] + whole["pos"] * [0, 1, 1] - SHOULDER) @ [np.sin(SPREAD), -np.cos(SPREAD), 0]
     used, tri = np.unique(faces[(whole["kind"][faces[:, 0]] == 4) & (reach[faces] > UPPER + FORE - 0.03).any(1)], return_inverse=True)
     hands = {k: v[used] for k, v in whole.items()}
-    glove = np.where(hands["pos"][:, :1] < 0, sculpt.lin(sculpt.PINK), sculpt.lin((222, 190, 142)))
+    glove = np.where(hands["pos"][:, :1] < 0, sculpt.lin((244, 216, 148)), sculpt.lin(sculpt.SKIN))
     hands["col"] = hands["col"] / glove * sculpt.lin(sculpt.SKIN)  # tay trần cùng màu da
     meshes = []
     for m, tri, target in [*figure(), (hands, tri.reshape(-1, 3), 2 * HAND_TRIANGLES)]:
