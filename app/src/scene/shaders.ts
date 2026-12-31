@@ -10,6 +10,7 @@ uniform vec3 center, eye;
 uniform vec2 pom;                              // quả bông trên mũ đung đưa trễ
 uniform float unit, curve;
 out vec3 vRest, vWorld, vNormal, vColor, vCloth;
+flat out float vKind;
 void main() {
   vec3 p = position * unit;
   vRest = p;
@@ -17,6 +18,7 @@ void main() {
   vCloth = vec3(floor(cloth.x * 255.0 / 40.0 + 0.5), cloth.y, cloth.z * 2.0);
   if (vCloth.x == 1.0 && p.y > 1.2) p.xz += pom;
   p.y -= curve * (p.x - center.x) * (p.x - center.x); // uốn mắt thành "^" khi cười
+  vKind = vCloth.x;
   int side = p.x < 0.0 ? 0 : 1;
   mat4 m = model * (1.0 - joint.x - joint.y - joint.z) + head * joint.x + arm[side] * joint.y + arm[side + 2] * joint.z;
   vec4 w = m * vec4(p, 1.0);
@@ -27,9 +29,10 @@ void main() {
 
 export const FRAG = `#version 300 es
 precision highp float;
-uniform float material, fade, lift, size;
+uniform float material, fade, lift, size, outfit;
 uniform vec3 eye;
 in vec3 vRest, vWorld, vNormal, vColor, vCloth;
+flat in float vKind;
 out vec4 color;
 
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -38,31 +41,16 @@ float noise(vec3 x) {
   return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
              mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
-// Hoạ tiết thổ cẩm trên áo len, mỗi ô lưới là một mũi đan (rgb, a = có hoạ tiết)
-vec4 motif(vec2 q) {
-  const vec4 R = vec4(0.50, 0.082, 0.035, 1.0), M = vec4(0.76, 0.40, 0.085, 1.0), T = vec4(0.12, 0.30, 0.25, 1.0), none = vec4(0.0);
-  q = floor(q);
-  float r = q.y, c = mod(q.x, 12.0), d = abs(c - 6.0);
-  if (vCloth.y >= 0.5) {                    // cổ tay áo
-    if (r == 9.0 || r == 21.0 || r == 13.0 || r == 17.0) return M;
-    if (r == 11.0 || r == 19.0) return mod(r, 2.0) > 0.0 ? R : M;
-    return r == 15.0 ? T : r > 13.0 && r < 17.0 ? R : none;
-  }
-  float y = r - 4.0;                        // yếm cổ
-  if (y == 0.0 || y == 16.0) return M;
-  if (y == 2.0 || y == 14.0) return mod(c, 2.0) < 1.0 ? R : none;
-  if (y >= 3.0 && y <= 13.0) {
-    float e = d + abs(y - 8.0);
-    if (e <= 1.0 || e == 5.0) return M;
-    if (e == 2.0 || e == 3.0) return R;
-    if (e >= 8.0 && e <= 9.0) return T;
-  }
-  float t = abs(mod(c, 6.0) - 3.0), h = r - 34.0; // răng cưa, rồi gấu áo
-  if (y >= 18.0 && y <= 21.0 && t <= 21.0 - y) return R;
-  if (h == 0.0 || h == 6.0) return M;
-  if (h >= 1.0 && h <= 5.0) { float k = t + abs(h - 3.0); if (k <= 1.0) return M; if (k == 3.0) return R; }
-  return none;
+float seg(vec2 p, vec2 a, vec2 b, float r) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)) - r; }
+float palm(vec2 p) {              // bàn tay xoè thêu trên ngực
+  float d = length(p * vec2(1.0, 0.92)) - 0.062;
+  d = min(d, seg(p, vec2(-0.045, 0.03), vec2(-0.075, 0.125), 0.0165));
+  d = min(d, seg(p, vec2(-0.016, 0.04), vec2(-0.024, 0.155), 0.0175));
+  d = min(d, seg(p, vec2(0.016, 0.04), vec2(0.028, 0.15), 0.0175));
+  d = min(d, seg(p, vec2(0.045, 0.03), vec2(0.078, 0.112), 0.0165));
+  return min(d, seg(p, vec2(-0.045, -0.02), vec2(-0.118, 0.03), 0.018));
 }
+float on(float d) { return 1.0 - smoothstep(-0.005, 0.005, d); }
 
 void main() {
   if (material > 2.5) {           // bóng mềm dưới chân
@@ -72,20 +60,40 @@ void main() {
   }
   vec3 n = normalize(vNormal), v = normalize(eye - vWorld), p = (vRest - vec3(0.0, lift, 0.0)) / size;
   vec3 key = normalize(vec3(-0.45, 0.75, 0.75)), base = vColor;
-  float kind = floor(vCloth.x + 0.5), around = atan(p.x, p.z), weave = 0.5;
-  if (kind == 5.0) {              // áo len
-    vec2 q = vec2(around / 6.2831853 * 240.0, (vCloth.y < 0.5 ? 0.1 - p.y : vCloth.z) / 0.0225);
-    vec2 step1 = vec2(dFdx(q.x), dFdx(q.y)) * 0.25, step2 = vec2(dFdy(q.x), dFdy(q.y)) * 0.25;
-    if (abs(step1.x) > 9.0 || abs(step2.x) > 9.0) step1 = step2 = vec2(0.0); // đường nối sau lưng
-    vec4 yarn = (motif(q + step1 + step2) + motif(q + step1 - step2) + motif(q - step1 + step2) + motif(q - step1 - step2)) * 0.25;
-    float shade = clamp(dot(base, vec3(1.0)) / 0.2272, 0.25, 1.05); // giữ bóng khuất đã tính lúc nặn
-    base = base * (1.0 - yarn.a) + yarn.rgb * shade;
-    vec2 f = fract(q);
-    float loop = fract(q.y + abs(f.x - 0.5) * 1.1), fine = 1.0 - smoothstep(0.35, 0.9, max(fwidth(p.x), fwidth(p.y)) / 0.0225);
-    weave = mix(0.45, smoothstep(0.0, 0.35, loop) * smoothstep(1.0, 0.65, loop), fine);
-  } else if (kind == 3.0) weave = 0.5 + 0.35 * sin(p.x * 95.0);    // nhung tăm
-  else if (kind == 2.0) weave = 0.5 + 0.4 * sin(around * 86.0);    // bo gân
-  else weave = noise(p * 34.0);                                    // nỉ
+  float kind = vKind, around = atan(p.x, p.z), weave = 0.5;
+  bool trim = kind == 5.0 && (p.y > 0.035 && vCloth.y < 0.5 || vCloth.y > 0.5 && vCloth.z > 0.4);
+  if (kind == 5.0 || kind == 3.0) {
+    float shade = kind == 3.0 ? clamp(dot(base, vec3(1.0)) / 0.43, 0.25, 1.06) : base.g * 2.0;
+    const vec3 CREAM = vec3(0.82, 0.74, 0.58), NAVY = vec3(0.035, 0.07, 0.16), SAGE = vec3(0.20, 0.31, 0.20), CORD = vec3(0.24, 0.105, 0.045), RUST = vec3(0.45, 0.115, 0.055), SKY = vec3(0.33, 0.52, 0.62);
+    float sleeve = smoothstep(0.45, 0.55, vCloth.y), front = step(0.0, p.z), x = abs(p.x);
+    vec3 c = CREAM;
+    float along = vCloth.y < 0.5 ? p.y + 2.0 : vCloth.z + 0.03;
+    if (outfit < 1.5) {           // 1: kẻ ngang thuỷ thủ
+      float t = abs(fract(along / 0.15) - 0.5) * 0.15;
+      c = trim ? NAVY : kind == 3.0 ? vec3(0.27, 0.13, 0.054) : mix(CREAM, NAVY, on(t - 0.026) * (vCloth.y < 0.5 ? step(p.y, -0.06) : 1.0));
+    } else if (outfit < 2.5) {    // 2: xanh rêu, thêu bàn tay
+      c = kind == 3.0 ? vec3(0.62, 0.50, 0.32) : trim ? SAGE * 0.8 : SAGE;
+      if (kind == 5.0 && sleeve < 0.5) c = mix(c, CREAM, on(palm((p.xy - vec2(0.3, -0.27)) * 0.8)) * front);
+    } else if (outfit < 3.5) {    // 3: yếm nhung trên áo thun kem
+      float bib = max(x - 0.36 - 0.16 * smoothstep(-0.45, -0.75, p.y), p.y + 0.24), strap = max(abs(x - 0.29) - 0.055, p.y - 0.12);
+      float jean = kind == 3.0 || false ? 1.0 : max(max(on(bib), on(strap)) * front, on(p.y + 0.62)) * (1.0 - sleeve);
+      if (trim && jean < 0.5) jean = 0.0;
+      c = mix(trim ? CREAM * 0.92 : CREAM, CORD, jean);
+      if (kind == 5.0 && front > 0.5 && sleeve < 0.5) {
+        float edge = min(abs(bib + 0.03), 1.0);
+        c = mix(c, vec3(0.85, 0.52, 0.16), on(edge - 0.007) * step(p.y, -0.24) * step(0.5, fract((p.x + p.y) * 16.0)) * jean); // chỉ may
+        float pocket = max(abs(p.x) - 0.17, abs(p.y + 0.47) - 0.115);
+        c = mix(c, CORD * 0.72, on(abs(pocket) - 0.008));
+        c = mix(c, vec3(0.80, 0.50, 0.14), on(length(vec2(x - 0.29, p.y + 0.285)) - 0.036)); // cúc đồng
+      }
+    } else {                      // 4: tay raglan đỏ gạch
+      c = kind == 3.0 ? NAVY * 1.6 : trim ? RUST : mix(CREAM, RUST, max(sleeve, on((0.36 - 0.75 * p.y - x) * 0.8)));
+      if (kind == 5.0 && sleeve < 0.5) c = mix(c, RUST, on(palm((p.xy - vec2(0.27, -0.27)) * 0.8)) * front);
+    }
+    base = c * shade;
+    weave = kind == 3.0 || (outfit > 2.5 && outfit < 3.5 && c.r < 0.3) ? 0.5 + 0.35 * sin(p.x * 95.0) : 0.55 + 0.12 * noise(p * vec3(5.0, 3.0, 5.0));
+  } else if (kind == 2.0) weave = 0.5 + 0.4 * sin(around * 86.0);    // bo gân
+  else weave = mix(0.5, noise(p * 34.0), 0.55);                                    // nỉ
   if (material < 0.5) base *= (0.84 + 0.28 * weave) * (0.95 + 0.1 * noise(p * 2.3));
   float wrap = clamp(dot(n, key) * 0.6 + 0.4, 0.0, 1.0), facing = clamp(dot(n, v), 0.0, 1.0);
   vec3 light = mix(vec3(0.44, 0.35, 0.29), vec3(0.62, 0.61, 0.58), n.y * 0.5 + 0.5) + vec3(0.92, 0.84, 0.68) * wrap * wrap;

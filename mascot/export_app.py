@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent
 OUT = ROOT.parent / "app/src/scene/mascotModel.ts"
 SPREAD = np.radians(48)  # góc cánh tay so với phương thẳng đứng
 SCALE, LIFT = 1.05, -0.29  # đưa về khung hình của app
-BODY_TRIANGLES, HAND_TRIANGLES = 19000, 2600
+HAND_TRIANGLES = 2600
 SHOULDER, UPPER, FORE = np.array([0.56, -0.02, 0.05]), 0.62, 0.55
 UNIT = 1 / 12000
 
@@ -70,13 +70,51 @@ def weights(m):
     local = np.stack([np.abs(p[:, 0]), p[:, 1], p[:, 2]], 1) - SHOULDER
     along = local @ side
     off = np.linalg.norm(local - along[:, None] * side, axis=1)
-    thick = np.interp(along, [0, 0.45 * (UPPER + FORE), UPPER + FORE], [0.33, 0.26, 0.2])  # bề dày tay áo; xa hơn là thân áo, phải đứng yên
-    arm = np.where(m["kind"] == 4, 1, 1 - smooth(thick + 0.02, thick + 0.16, off))
-    arm = np.where((along > 0.75) & (off < 0.45) & np.isin(m["kind"], [2, 5]), np.maximum(arm, smooth(0.75, 0.85, along)), arm)
+    thick = np.interp(along, [0, 0.45, UPPER + FORE], [0.36, 0.31, 0.24])  # bề dày tay áo; xa hơn là thân áo, phải đứng yên
+    arm = np.where(m["kind"] == 4, 1, 1 - smooth(thick, thick + 0.12, off))
     up = arm * smooth(-0.1, 0.42, along)
     fore = up * smooth(UPPER - 0.17, UPPER + 0.17, along)
     head = smooth(0.0, 0.24, p[:, 1]) * (1 - np.clip(up * 4, 0, 1))
     return np.stack([head, up - fore, fore], 1)
+
+
+def figure():
+    """Nặn từng món (da, áo thun, quần, giày, mũ…) thành khối riêng, nên mép vải gọn chứ không loang vào nhau."""
+    from skimage.measure import marching_cubes
+    from scipy.ndimage import map_coordinates
+
+    G, Y, SB, B, smin, smax, h = sculpt.G, sculpt.Y, sculpt.SB, sculpt.B, sculpt.smin, sculpt.smax, sculpt.H
+    down = np.array([np.sin(SPREAD), -np.cos(SPREAD), 0])
+    local = np.stack([np.abs(G[..., 0]), Y, G[..., 2]], -1) - SHOULDER
+    along = local @ down
+    off = np.sqrt(np.maximum((local * local).sum(-1) - along**2, 0))
+    long = np.clip(along, 0, UPPER + FORE)
+    dist = lambda radii: np.sqrt(off**2 + (along - long) ** 2) - np.interp(long, [0, 0.5, UPPER + FORE], radii)
+    skin = smin(B, dist([0.25, 0.17, 0.14]), 0.14)
+    ring = lambda d, t, r: np.sqrt(d * d + t * t) - r
+    sleeve = dist([0.33, 0.275, 0.27])
+    shirt = smin(smax(SB - 0.05, Y - 0.07, 0.03), smax(sleeve, along - 0.43, 0.03), 0.2)
+    shirt = smax(shirt, -0.86 - Y, 0.04)
+    shirt = np.minimum(shirt, np.minimum(ring(SB - 0.045, Y - 0.06, 0.034), ring(sleeve + 0.004, along - 0.42, 0.022)))
+    shorts = np.minimum(sculpt.SHORT, sculpt.band(B, -1.47, 0.04, 0.034))
+    cloths = [  # khối, màu, loại vải, số tam giác
+        (skin, sculpt.SKIN, 0, 6000), (shirt, None, 5, 5200), (shorts, sculpt.NAVY, 3, 3400), (np.minimum(sculpt.SHOE, sculpt.SOCK), sculpt.WHITE, 0, 1800),
+        (sculpt.SOLE, sculpt.SOLEC, 0, 900), (sculpt.STRAP, sculpt.LEA, 0, 900), (np.minimum(sculpt.BEANIE, sculpt.BRIM), sculpt.RUST, 2, 4200), (sculpt.POM, sculpt.WHITE, 1, 1200),
+    ]
+    union = np.min([c[0] for c in cloths], 0)
+    look = lambda field, x: map_coordinates(field, ((x - sculpt.LO) / h).T, order=1, mode="nearest")
+    for solid, dye, kind, target in cloths:
+        _, pos, nor, tri = sculpt.out(solid, sculpt.LO, h)
+        tri = tri[(look(union, pos)[tri] > -0.07).any(1)]  # bỏ phần nằm khuất hẳn bên trong
+        shade = 1.0
+        for reach, w in ((0.06, 0.3), (0.16, 0.4), (0.34, 0.35)):
+            shade = shade - w * np.clip(1 - look(union, pos + nor * reach) / reach, 0, 1)
+        shade = np.clip(shade, 0.25, 1)[:, None] ** np.array([0.9, 1.05, 1.15])
+        # Áo chỉ giữ bóng khuất, còn màu do shaders.ts tô: đổi áo khỏi phải nặn lại
+        col = shade * 0.5 if dye is None else shade * sculpt.lin(dye)
+        a = look(along.astype("f4"), pos)
+        m = {"pos": pos, "nor": nor, "col": col, "kind": np.full(len(pos), kind), "aw": smooth(-0.03, 0.03, look(SB - 0.05 - sleeve, pos)) * (a > -0.05), "dw": np.clip(a, 0, 2)}
+        yield m, tri, target
 
 
 def main():
@@ -85,11 +123,14 @@ def main():
     sculpt.front()
     sculpt.run(0)
     whole, faces = read_bin(ROOT / "build/m/0000.bin")
-    is_hand = whole["kind"][faces[:, 0]] == 4
+    reach = (np.abs(whole["pos"]) * [1, 0, 0] + whole["pos"] * [0, 1, 1] - SHOULDER) @ [np.sin(SPREAD), -np.cos(SPREAD), 0]
+    used, tri = np.unique(faces[(whole["kind"][faces[:, 0]] == 4) & (reach[faces] > UPPER + FORE - 0.03).any(1)], return_inverse=True)
+    hands = {k: v[used] for k, v in whole.items()}
+    glove = np.where(hands["pos"][:, :1] < 0, sculpt.lin(sculpt.PINK), sculpt.lin((222, 190, 142)))
+    hands["col"] = hands["col"] / glove * sculpt.lin(sculpt.SKIN)  # tay trần cùng màu da
     meshes = []
-    for part, target in ((~is_hand, BODY_TRIANGLES), (is_hand, 2 * HAND_TRIANGLES)):
-        used, tri = np.unique(faces[part], return_inverse=True)
-        m, tri = thin({k: v[used] for k, v in whole.items()}, tri.reshape(-1, 3), target)
+    for m, tri, target in [*figure(), (hands, tri.reshape(-1, 3), 2 * HAND_TRIANGLES)]:
+        m, tri = thin(m, tri, target)
         meshes.append(("plush", {**m, "joint": weights(m)}, tri))
     if not (ROOT / "build/motion.json").exists():
         (ROOT / "build/motion.json").write_bytes((ROOT / "sample_motion.json").read_bytes())

@@ -35,6 +35,7 @@ export function createScene(canvas, video, photoUrl, drawHand, onState) {
   gl.bindVertexArray(modelArray);
 
   // ---------- Lưới ----------
+  const OUTFIT = 2; // áo: 1 kẻ ngang, 2 xanh rêu thêu bàn tay, 3 yếm nhung, 4 tay đỏ gạch (xem shaders.ts)
   const GROUND = -2.38, UNIT = MODEL.scale;
   const pos = Array.from(new Int16Array(bytes(MODEL.position))), nor = Array.from(new Int8Array(bytes(MODEL.normal)));
   const index = Array.from(new Uint16Array(bytes(MODEL.index)));
@@ -58,6 +59,7 @@ export function createScene(canvas, video, photoUrl, drawHand, onState) {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(index), gl.STATIC_DRAW);
   gl.uniform1f(loc("unit"), UNIT);
+  gl.uniform1f(loc("outfit"), OUTFIT);
   gl.uniform1f(loc("size"), MODEL.rest.scale);
   gl.uniform1f(loc("lift"), MODEL.rest.lift);
 
